@@ -9,6 +9,8 @@ ble_stack = "own"              # fm1-base's own stack (nothing of JieLi's)
 bt_audio = true                # A2DP out to headphones and speakers (SBC)
 bt_audio_mem = "app"           # its 17.7 KB of buffers lent by the app while it is on (app.c bt_mem: GLINT's delay's
                                # second half, the delay held to its first half meanwhile)
+ble_diag = false               # the link layer's diagnostics out (2.4 KB of RAM)
+ram_layout = "packed"          # one SRAM budget: the RAM code's unused room goes to the rest (Bluetooth's RAM)
 backup = true                  # the scenes and the settings backed up and restored over USB (device/backup.c)
 backup_ext = "frasil"          # the backup files: scenes.frasil
 backup_holds = "the 16 scenes and the settings"
