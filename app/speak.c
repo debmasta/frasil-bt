@@ -724,9 +724,9 @@ static void sp_playing(void)
         sp_add("%");
         sp_comma();
     }
-    if (batt.pct >= 0) {
+    if (fr_batt.pct >= 0) {
         sp_add("BATTERY ");
-        sp_num(batt.pct);
+        sp_num(fr_batt.pct);
         sp_add("%");
         sp_comma();
     }

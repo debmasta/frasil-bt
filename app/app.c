@@ -1713,7 +1713,7 @@ static struct {
     int8_t pct;                          /* the level drawn, 0..100; -1: no battery */
     uint8_t zone;                        /* its colour: 0 green, 1 yellow, 2 red */
     uint8_t n;                           /* the readings since it started, up to ten */
-} batt = {0, -1, 0, -1, 0, 0};
+} fr_batt = {0, -1, 0, -1, 0, 0};
 
 static int batt_curve(int32_t mv)       /* a Li-ion cell's level at mv, 0..100 */
 {
@@ -1741,25 +1741,25 @@ static void batt_tick(void)             /* each UI frame: a reading a second */
     uint32_t now = plat_ms();
     int32_t mv;
     int p;
-    if (batt.at && now - batt.at < 1000u)
+    if (fr_batt.at && now - fr_batt.at < 1000u)
         return;
-    batt.at = now | 1u;
-    batt.raw = plat_battery_raw();       /* (0: not read yet, -1 here as before) */
-    if (batt.raw <= 0)
-        batt.raw = -1;
-    if (batt.raw < 16) {                 /* (none, or nothing on the divider) */
-        batt.mv16 = 0;
-        batt.pct = -1;
-        batt.n = 0;
+    fr_batt.at = now | 1u;
+    fr_batt.raw = plat_battery_raw();       /* (0: not read yet, -1 here as before) */
+    if (fr_batt.raw <= 0)
+        fr_batt.raw = -1;
+    if (fr_batt.raw < 16) {                 /* (none, or nothing on the divider) */
+        fr_batt.mv16 = 0;
+        fr_batt.pct = -1;
+        fr_batt.n = 0;
         return;
     }
-    mv = batt.raw * 4200 / APP_BATT_RAW_4V2;
-    batt.mv16 = batt.mv16 ? batt.mv16 + (mv * 16 - batt.mv16) / (batt.n < 10u ? 4 : 32) : mv * 16;
-    batt.n += batt.n < 10u;
-    p = batt_curve(batt.mv16 / 16);
-    if (batt.pct < 0 || p >= batt.pct + 2 || p <= batt.pct - 2) {
-        batt.zone = batt_zone(p, batt.pct < 0 ? 0u : batt.zone);
-        batt.pct = (int8_t)p;
+    mv = fr_batt.raw * 4200 / APP_BATT_RAW_4V2;
+    fr_batt.mv16 = fr_batt.mv16 ? fr_batt.mv16 + (mv * 16 - fr_batt.mv16) / (fr_batt.n < 10u ? 4 : 32) : mv * 16;
+    fr_batt.n += fr_batt.n < 10u;
+    p = batt_curve(fr_batt.mv16 / 16);
+    if (fr_batt.pct < 0 || p >= fr_batt.pct + 2 || p <= fr_batt.pct - 2) {
+        fr_batt.zone = batt_zone(p, fr_batt.pct < 0 ? 0u : fr_batt.zone);
+        fr_batt.pct = (int8_t)p;
     }
 }
 
@@ -6007,9 +6007,9 @@ static void pf_battery(void)             /* 12 BATTERY: the reading (16383 none)
 {
     uint8_t b[6];
     b[0] = 12u;
-    pf_two(b + 1, batt.raw < 0 ? 16383u : (uint32_t)batt.raw);
-    pf_two(b + 3, (uint32_t)(batt.mv16 / 16));
-    b[5] = batt.pct < 0 ? 127u : (uint8_t)batt.pct;
+    pf_two(b + 1, fr_batt.raw < 0 ? 16383u : (uint32_t)fr_batt.raw);
+    pf_two(b + 3, (uint32_t)(fr_batt.mv16 / 16));
+    b[5] = fr_batt.pct < 0 ? 127u : (uint8_t)fr_batt.pct;
     if (pf_send(b, 6u))
         return;
 #ifdef PLAT_HOST
@@ -7295,10 +7295,10 @@ int app_expect(const char *what, int *got)
     } else if (!strcmp(what, "pulses")) {    /* PULSE: the notes let go and played again since last asked (pulse_run);
                                               * bpulses: those the bass played again after the gap, since last asked;
                                               * pulsebeat: the clocks into its beat the last fell on */
-        *got = (int)bp.n;
-        bp.n = 0;
+        *got = (int)fr_bp.n;
+        fr_bp.n = 0;
     } else if (!strcmp(what, "pulselate")) {   /* how late the last strike fell after its division, in ms */
-        *got = (int)bp.late;
+        *got = (int)fr_bp.late;
     } else if (!strcmp(what, "bons")) {     /* the notes the bass struck since last asked (bass_on: not PULSE's) */
         static uint32_t was;
         bass_view_t bv;
@@ -7317,7 +7317,7 @@ int app_expect(const char *what, int *got)
     } else if (!strcmp(what, "clickgrid")) {
         *got = (int)mtr.ck;
     } else if (!strcmp(what, "pulsebeat")) {
-        *got = (int)bp.at % 24;
+        *got = (int)fr_bp.at % 24;
     } else if (!strcmp(what, "bqbeat")) {    /* the clocks into its beat the bass's last NOTE began (0: on it) */
         *got = (int)fm_floorf(bq_beat + 0.5f) % 24;
     } else if (!strcmp(what, "recled") || !strcmp(what, "fxled") || !strcmp(what, "octled") ||
@@ -7516,11 +7516,11 @@ int app_expect(const char *what, int *got)
         *got = hdr.dark;
     else if (!strcmp(what, "battpct"))   /* the header's battery: its level drawn (-1 none), its colour (0 green, 1
                                           * yellow, 2 red), the millivolts smoothed */
-        *got = batt.pct;
+        *got = fr_batt.pct;
     else if (!strcmp(what, "battzone"))
-        *got = batt.zone;
+        *got = fr_batt.zone;
     else if (!strcmp(what, "battmv"))
-        *got = batt.mv16 / 16;
+        *got = fr_batt.mv16 / 16;
 #ifndef PLAT_WEB
     else if (!strcmp(what, "pfkeys"))       /* PAGE's keys as the page was last told (0 DRONE, 1 GLINT, 2 BASS, 3 LEAD, 4 MIDI) */
         *got = pf.keys;
