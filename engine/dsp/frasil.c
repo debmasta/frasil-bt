@@ -2505,6 +2505,22 @@ void frasil_lv(br_live *c)
     nuage_lv(c);
 }
 
+/* ---- FRASIL BT's DUB FX (the app's FX page, its four knobs): BUILD a high-pass rising over the whole mix with a noise
+ * riser, back down at once (the drop); THROW the dry sound into the cloud; GEL the GLINT delay's repeats running away
+ * (glint.c); KICK a thud of filtered noise into the cloud, a spring box knocked. Nothing kept, no memory of their own */
+static volatile float pf_build, pf_throw;
+static volatile uint32_t pf_kicks;
+static float pf_b, pf_t, pf_hp[2], pf_lo[2], pf_bp[2], pf_kenv, pf_klp;
+static uint32_t pf_kseen, pf_rng = 0x2545F491u;
+void frasil_dub(float build, float thr, float gel)
+{
+    pf_build = build < 0.0f ? 0.0f : build > 1.0f ? 1.0f : build;
+    pf_throw = thr < 0.0f ? 0.0f : thr > 1.0f ? 1.0f : thr;
+    glint_gel(gel);
+}
+void frasil_dub_kick(void) { pf_kicks = pf_kicks + 1u; }
+#define PF_NOISE() (pf_rng ^= pf_rng << 13, pf_rng ^= pf_rng >> 17, pf_rng ^= pf_rng << 5, (float)(int32_t)pf_rng * (1.0f / 2147483648.0f))
+
 static volatile uint32_t renders;        /* (frasil_renders) */
 uint32_t frasil_renders(void) { return renders; }
 
@@ -2748,6 +2764,22 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
                 rinr[i] += cir[off + i];
             }
 #endif
+        if (pf_throw > 0.0f || pf_t > 0.0005f || pf_kicks != pf_kseen || pf_kenv > 0.0001f) {   /* DUB FX: THROW, KICK */
+            float dt = (pf_throw - pf_t) / (float)m, kd = 1.0f - 6.0f * BR_INV_FS;   /* (the thud: some 0.17 s) */
+            if (pf_kicks != pf_kseen) {
+                pf_kseen = pf_kicks;
+                pf_kenv = 1.0f;
+            }
+            for (i = 0; i < m; i++) {
+                float k;
+                pf_t += dt;
+                pf_klp += (PF_NOISE() - pf_klp) * 0.05f;
+                k = pf_klp * pf_kenv * 4.0f;
+                pf_kenv *= kd;
+                rinl[i] += (mixl[i] + spl[i]) * pf_t * 1.5f + k;
+                rinr[i] += (mixr[i] + spr[i]) * pf_t * 1.5f + k;
+            }
+        }
         nuage_process(rinl, rinr, wetl, wetr, m);
 #ifndef __PI32V2__
         if (clr)                         /* CLEAR: its return out to silence over the render, emptied after it */
@@ -3168,6 +3200,33 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
                     ck_env *= ckd;
                     mxl[k] += a;
                     mxr[k] += a;
+                }
+                if (pf_build > 0.0f || pf_b > 0.0005f) {   /* DUB FX: BUILD, a high-pass rising, a noise riser; down at once */
+                    float db = (pf_build - pf_b) / (float)(e - c);
+                    if (pf_build < pf_b - 0.2f) {   /* (a drop: there now, not a slide down) */
+                        pf_b = pf_build;
+                        db = 0.0f;
+                    }
+                    for (k = 0; k < e - c; k++) {
+                        float b2, a, f, rl, x;
+                        int s;
+                        pf_b += db;
+                        b2 = pf_b * pf_b;
+                        a = 0.0003f + b2 * 0.22f;              /* (the high-pass: a few Hz up to some 1.6 kHz) */
+                        f = 0.043f * fm_exp2f(pf_b * 4.5f);     /* (the riser's band: 300 Hz up to some 7 kHz) */
+                        f = f > 1.0f ? 1.0f : f;
+                        rl = b2 * 0.12f;
+                        for (s = 0; s < 2; s++) {
+                            float *y = s ? &mxr[k] : &mxl[k];
+                            pf_hp[s] += a * (*y - pf_hp[s]);
+                            x = PF_NOISE();
+                            pf_lo[s] += f * pf_bp[s];
+                            pf_bp[s] += f * (x - pf_lo[s] - 0.35f * pf_bp[s]);
+                            *y = *y - pf_hp[s] + pf_bp[s] * rl;
+                        }
+                    }
+                    if (pf_b <= 0.0005f)
+                        pf_hp[0] = pf_hp[1] = pf_lo[0] = pf_lo[1] = pf_bp[0] = pf_bp[1] = 0.0f;
                 }
                 for (k = 0, i = c; i < e; i++, k++) {   /* out: the soft limit, the peak, MASTER */
                     float l = br_soft(mxl[k]), r = br_soft(mxr[k]), a = fm_fabsf(l) > fm_fabsf(r) ? fm_fabsf(l) : fm_fabsf(r);

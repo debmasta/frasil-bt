@@ -198,6 +198,16 @@ static void sp_knob_at(uint32_t pg, uint32_t p, uint32_t x, int now)
         sp_add((now ? page_shape(pg) >= 0 && (st.ashape >> page_shape(pg) & 1u) : x) ? "LINE" : "CURVE");
         return;
     }
+    if (p >= K_DUB0 && p <= K_DUB0 + 3u) {   /* FRASIL BT: DUB FX's */
+        static const char *const N[4] = {"BUILD ", "THROW ", "GEL ", "KICK "};
+        char t[6];
+        (void)x;
+        sp_add(N[p - K_DUB0]);
+        sp_add(dub_text((prm_t)p, t));
+        if (p != K_DUB0 + 3u)
+            sp_add(" PERCENT");
+        return;
+    }
     if (p >= K_BT0 && p <= K_BT0 + 3u) {   /* FRASIL BT: BLUETOOTH's, as the screen writes them */
         static const char *const N[4] = {"AUDIO ", "DEVICE ", "SEARCH ", "CONNECT "};
         char t[18];
