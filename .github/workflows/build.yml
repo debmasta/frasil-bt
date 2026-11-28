@@ -56,7 +56,7 @@ jobs:
       - name: Firmware
         env:
           PYTHON: /usr/bin/python3
-        run: ./build.sh 2>&1 | tee build.log
+        run: set -o pipefail; ./build.sh 2>&1 | tee build.log
 
       - uses: actions/upload-artifact@v4
         with:
