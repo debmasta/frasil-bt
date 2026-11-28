@@ -3,7 +3,12 @@ name = "FRASIL"                # the build's files: frasil.fwsc, frasil-X.Y.fwsc
 id_prefix = "FM-1_47"          # package identity: dev FM-1_4700, releases FM-1_47XXYYZZ
 usb_manufacturer = "FRASIL"
 usb_product = "FRASIL FM-1"
-ble = false                    # no Bluetooth: its RAM and pool go to the sound
+ble = true                     # FRASIL BT: Bluetooth, for its audio out to headphones (GLO's BLUETOOTH page); off
+                               # until it is switched on there (app.h APP_BLE_AT_BOOT 0)
+ble_stack = "own"              # fm1-base's own stack (nothing of JieLi's)
+bt_audio = true                # A2DP out to headphones and speakers (SBC)
+bt_audio_mem = "app"           # its 17.7 KB of buffers lent by the app while it is on (app.c bt_mem: GLINT's delay's
+                               # second half, the delay held to its first half meanwhile)
 backup = true                  # the scenes and the settings backed up and restored over USB (device/backup.c)
 backup_ext = "frasil"          # the backup files: scenes.frasil
 backup_holds = "the 16 scenes and the settings"

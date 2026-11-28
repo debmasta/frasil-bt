@@ -80,8 +80,11 @@ void app_midi_raw(uint32_t pkt);
  * at PLAT_GLOB: the FM-1's 0xFC000, the SMK-37's 0xEB000 (card #111: its map's), the rest the same on both */
 /* each scene's MIDI arpeggio and sequence (card #169: app/mseq.c md_*) in the next pair under the LEAD's (0xCE000, inside
  * the data area on both boards) */
-enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_SCENES, OBJ_BSEQ, OBJ_DSEQ, OBJ_UPRE, OBJ_NAMES, OBJ_LEAD, OBJ_MSEQ, OBJ_NOBJ };
-#define APP_STORE_MAP {PLAT_GLOB, 0xDC000u, 0xDA000u, 0xD8000u, 0xD6000u, 0xD4000u, 0xD2000u, 0xD0000u, 0xCE000u}
+/* FRASIL BT: Bluetooth's address, its pairings and the headphones it remembers (fm1-base's own stack: OBJ_BLE) in the
+ * next pair under the MIDI's (0xCC000) */
+enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_SCENES, OBJ_BSEQ, OBJ_DSEQ, OBJ_UPRE, OBJ_NAMES, OBJ_LEAD, OBJ_MSEQ, OBJ_BLE, OBJ_NOBJ };
+#define APP_STORE_MAP {PLAT_GLOB, 0xDC000u, 0xDA000u, 0xD8000u, 0xD6000u, 0xD4000u, 0xD2000u, 0xD0000u, 0xCE000u, 0xCC000u}
+#define APP_BLE_AT_BOOT 0                /* FRASIL BT: the radio quiet until BLUETOOTH's AUDIO turns it on */
 /* backup and restore over USB (fm1.toml backup = true: device/backup.c): the settings and the scenes (their bass
  * sequences and their drone sequences too), never the panel's calibration (the unit's). The version stays 1 when a
  * record's layout changes: each object carries its own magic, and a restore reloads it as a boot does (an earlier
