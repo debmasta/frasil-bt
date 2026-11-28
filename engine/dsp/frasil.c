@@ -2774,10 +2774,10 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
                 float k;
                 pf_t += dt;
                 pf_klp += (PF_NOISE() - pf_klp) * 0.05f;
-                k = pf_klp * pf_kenv * 4.0f;
+                k = pf_klp * pf_kenv * 2.5f;
                 pf_kenv *= kd;
-                rinl[i] += (mixl[i] + spl[i]) * pf_t * 1.5f + k;
-                rinr[i] += (mixr[i] + spr[i]) * pf_t * 1.5f + k;
+                rinl[i] += (mixl[i] + spl[i]) * pf_t + k;
+                rinr[i] += (mixr[i] + spr[i]) * pf_t + k;
             }
         }
         nuage_process(rinl, rinr, wetl, wetr, m);
@@ -3215,7 +3215,7 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
                         a = 0.0003f + b2 * 0.22f;              /* (the high-pass: a few Hz up to some 1.6 kHz) */
                         f = 0.043f * fm_exp2f(pf_b * 4.5f);     /* (the riser's band: 300 Hz up to some 7 kHz) */
                         f = f > 1.0f ? 1.0f : f;
-                        rl = b2 * 0.12f;
+                        rl = b2 * 0.06f;
                         for (s = 0; s < 2; s++) {
                             float *y = s ? &mxr[k] : &mxl[k];
                             pf_hp[s] += a * (*y - pf_hp[s]);
