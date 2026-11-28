@@ -61,11 +61,9 @@ static uint32_t sp_age, sp_rng = 0x6C8E9CF5u;
 #define DL_N(fs) ((fs) <= 44100 ? 20480u : (uint32_t)(fs) * 20480u / 44100u + 16u)   /* each line,
                                           * half-rate samples: 0.93 s (at the rate: dl_n, as long as the FM-1's at
                                           * 44.1 kHz: what a line left there, a while ago, read back the same) */
-#if BR_FS_CONST
-#define dl_n DL_N(44100)
-#else
-static uint32_t dl_n = DL_N(44100);     /* (glint_init) */
-#endif
+static uint32_t dl_n = DL_N(44100);     /* (glint_init; FRASIL BT: shorter while glint_lend has lent the left line's
+                                          * tail out) */
+static uint32_t dl_lent;                 /* FRASIL BT: half-rate samples lent off the left line's end (0: none) */
 
 static inline float tsin(uint32_t ph)
 {
@@ -80,8 +78,8 @@ void glint_init(void)
 {
     uint32_t i;
 #if !BR_FS_CONST
-    if (dl_n != DL_N(br_fs)) {           /* another rate: the delay's lines, empty, as long as it has them */
-        dl_n = DL_N(br_fs);
+    if (dl_n != DL_N(br_fs) - dl_lent) { /* another rate: the delay's lines, empty, as long as it has them */
+        dl_n = DL_N(br_fs) - dl_lent;
         delay_clear();
     }
 #endif
@@ -445,7 +443,7 @@ void glint_view(glint_view_t v[GLINT_NV])
  * through a low-pass (~4.5 kHz) and a high-pass (~120 Hz): the repeats stay clear. The time glides (a tape's bend,
  * no click) */
 #define DL_Q 16384.0f
-static int16_t dl[2][DL_N(BR_FS_MAX)] BR_POOL;
+static int16_t dl[2][DL_N(BR_FS_MAX)] BR_POOL __attribute__((aligned(4)));
 
 /* every glint silent and its echoes gone (the render's, between blocks: FRASIL's CUT) */
 void glint_cut(void)
@@ -495,10 +493,42 @@ static inline int dl_put(uint32_t c, float x)   /* 1: it wrote 0 */
     return dl[c][dly.w] == 0;
 }
 
+/* FRASIL BT: the left line's tail lent out (Bluetooth audio's buffers: fm1-base's plat_bta_mem) and given back. The
+ * lines held that much shorter meanwhile, emptied either way; the caller holds the render out (plat_lock) around it */
+void *glint_lend(uint32_t bytes)
+{
+    uint32_t i, n = (bytes + 3u) / 4u * 2u, full = dl_n + dl_lent;   /* (samples: whole 4-byte words) */
+    if (dl_lent || n == 0u || n + 2048u > full)
+        return 0;
+    dl_lent = n;
+    dl_n = full - n;
+    for (i = 0; i < full; i++)
+        dl[0][i] = dl[1][i] = 0;
+    dly.w = dly.zrun = 0;
+    if (dly.d > (float)dl_n - 2.0f)
+        dly.d = (float)dl_n - 2.0f;
+    return &dl[0][dl_n];
+}
+void glint_unlend(void)
+{
+    uint32_t i;
+    if (!dl_lent)
+        return;
+    dl_n += dl_lent;
+    dl_lent = 0;
+    for (i = 0; i < dl_n; i++)
+        dl[0][i] = dl[1][i] = 0;
+    dly.w = dly.zrun = 0;
+}
+
 void glint_delay(float *l, float *r, float *send_l, float *send_r, uint32_t n, const glint_params_t *p)
 {
     uint32_t i, c;
     float target = br_clampf(p->delay_s, 0.02f, GLINT_DELAY_MAX) * (BR_FS * 0.5f);
+    if (target > (float)dl_n - 2.0f)     /* (FRASIL BT: the lines shorter while lent; the time held inside them) */
+        target = (float)dl_n - 2.0f;
+    if (dly.d > (float)dl_n - 2.0f)
+        dly.d = (float)dl_n - 2.0f;
     float fb = br_clampf(p->delay_fb, 0.0f, 1.0f) * 0.88f, snd = p->space;
     float kd = br_k(0.0015f), klp = br_k(0.72f), khp = br_k(0.034f);   /* (a half-rate sample's, at 44.1 kHz) */
     dly.mix += (br_clampf(p->delay_mix, 0.0f, 1.0f) - dly.mix) * br_k(0.1f);

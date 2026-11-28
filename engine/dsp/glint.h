@@ -40,6 +40,9 @@ void glint_init(void);
 void glint_reset(void);                  /* everything as at power-on (frasil_reset) */
 void glint_lv(br_live *c);               /* Perform LIVE's state (frasil_lv): its draws (SPREAD's), the glints' ages */
 void glint_hush(void);                   /* silent at once, the echoes too (frasil_silence) */
+void *glint_lend(uint32_t bytes);           /* FRASIL BT: the delay's left line's tail lent out (Bluetooth audio's
+                                             * buffers), the lines that much shorter -> the block, 0: refused */
+void glint_unlend(void);                    /* and given back, the lines whole again */
 void glint_cut(void);                       /* every glint silent, its echoes gone (the render's: CUT) */
 void glint_on(int note, float vel, const glint_params_t *p);      /* render side */
 void glint_off(int note, const glint_params_t *p);

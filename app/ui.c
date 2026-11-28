@@ -2135,6 +2135,16 @@ static void cell_w(int32_t x, int32_t y, int p, int32_t w)   /* a parameter: its
         return;
     }
 #endif
+    if (p >= (int)K_BT0 && p <= (int)K_BT0 + 3) {   /* FRASIL BT: BLUETOOTH's AUDIO, DEVICE, SEARCH, CONNECT */
+        static const char *const BT_NAME[4] = {"AUDIO", "DEVICE", "SEARCH", "CONNECT"};
+        char t[18];
+        const char *v = bt_text((prm_t)p, t);
+        hot = bt.at && bt.p == (prm_t)p && plat_ms() - bt.at < TOUCH_MS;
+        badge_of(x + 7, y + 7, p, -1);
+        text_t(x + BADGE_W, y, &FONT_XS, BT_NAME[p - (int)K_BT0], hot ? C_LAMP : C_MIST, 1);
+        cv_text(x, y + 15 - oy, text_w(&FONT_M, v) > w + 4 ? &FONT_B : &FONT_M, v, C_FOG);
+        return;
+    }
     if (p == (int)K_TUNE) {              /* RECORD's TUNE A4, Hz */
         char t[4];
         int32_t e;
@@ -5701,6 +5711,7 @@ static void ui_frame(void)
                          : p == K_HEAD ? hdr.dark | (uint32_t)(hdr.at && now - hdr.at < TOUCH_MS) << 8
                          : p >= K_LINK && p <= K_LK0 + 3u ? (uint32_t)(lk.bits | lk.follow << 4) |
                                                                 (uint32_t)(link_hot(p)) << 8
+                         : p >= K_BT0 && p <= K_BT0 + 3u ? bt_sig()
                          : p == K_TUNE ? a4.hz | (uint32_t)(a4.at && now - a4.at < TOUCH_MS) << 9 : 0u);
         s3 = sig_add(s3, p < NPARAM ? (uint32_t)(int32_t)(mod_of(p) * 2.0f) : 0u);
         if (tgt_slot(p) < 12u)           /* (a TARGET's AMOUNT, lit while SEL + K turns it) */

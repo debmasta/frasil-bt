@@ -1195,6 +1195,142 @@ static void link_turn(uint32_t p, int right)   /* a TRACKS LINK cell turned: FOL
         fm.prefs_due = 1;
 }
 
+
+/* ---- FRASIL BT: Bluetooth audio out to headphones and speakers (fm1-base's A2DP source), GLO's BLUETOOTH page: K1
+ * AUDIO off / on, K2 DEVICE (the remembered ones first, then what SEARCH found), K3 SEARCH (a turn: about 10 s), K4
+ * right CONNECT, left HANG UP. Its buffers lent by GLINT's delay while it is on (the echoes up to about half a second
+ * then). 150-300 ms from a key to the ear: for the drones, not for playing in time. Off at power-on */
+void *glint_lend(uint32_t bytes);
+void glint_unlend(void);
+static struct {
+    uint8_t on, lent, back, sel, was;    /* on: asked; lent: GLINT's memory lent; back: to give back once the radio lets go */
+    uint32_t at;                         /* a knob turned (plat_ms | 1), lit a moment */
+    prm_t p;
+} bt;
+#if FM1B_BT_AUDIO
+static int bt_entry(int i, char *nm, int *known)   /* the list's entry i: a remembered device, then a found one */
+{
+    int j, k = 0;
+    for (j = 0; j < 4; j++)
+        if (plat_bta_known(j, nm)) {
+            if (k++ == i) { *known = j; return 1; }
+        }
+    for (j = 0; j < 16; j++) {
+        if (!plat_bta_found(j, nm))
+            break;
+        if (k++ == i) { *known = -1 - j; return 1; }
+    }
+    nm[0] = 0;
+    return 0;
+}
+static int bt_count(void) { char t[18]; int k; int n = 0; while (n < 20 && bt_entry(n, t, &k)) n++; return n; }
+static void bt_set(int on)
+{
+    char t[18];
+    uint32_t f;
+    if (on && !bt.on) {
+        if (!bt.lent && plat_bta_mem_bytes()) {
+            void *m;
+            f = plat_lock();
+            m = glint_lend(plat_bta_mem_bytes());
+            plat_unlock(f);
+            if (!m || plat_bta_mem(m)) {
+                f = plat_lock();
+                glint_unlend();
+                plat_unlock(f);
+                app_say("BLUETOOTH", "NO ROOM FOR IT");
+                return;
+            }
+            bt.lent = 1;
+        }
+        bt.on = 1;
+        bt.back = 0;
+        plat_bta_on(1);
+        if (plat_bta_known(0, t))        /* (the last headphones again) */
+            plat_bta_reconnect(0);
+    } else if (!on && bt.on) {
+        bt.on = 0;
+        plat_bta_on(0);
+        bt.back = bt.lent;
+    }
+}
+static void bt_tick(void)                /* (app_frame) the memory back once the radio has let go; what happened, said */
+{
+    int s = plat_bta_state();
+    if (bt.back && plat_bta_mem(0) == 0) {
+        uint32_t f = plat_lock();
+        glint_unlend();
+        plat_unlock(f);
+        bt.lent = bt.back = 0;
+    }
+    if (s != bt.was) {
+        if (s == PLAT_BTA_STREAMING)
+            app_say("BLUETOOTH", "CONNECTED");
+        else if (bt.was == PLAT_BTA_STREAMING && bt.on)
+            app_say("BLUETOOTH", "DISCONNECTED");
+        else if (s == PLAT_BTA_REFUSED || s == PLAT_BTA_FAILED)
+            app_say("BLUETOOTH", "NOT CONNECTED");
+        bt.was = (uint8_t)s;
+    }
+}
+static void bt_turn(prm_t p, int d)
+{
+    char t[18];
+    int k, n;
+    bt.p = p;
+    bt.at = plat_ms() | 1u;
+    if (p == K_BT0)
+        bt_set(d > 0);
+    else if (!bt.on)
+        app_say("BLUETOOTH", "TURN AUDIO ON");
+    else if (p == K_BT0 + 1u) {
+        n = bt_count();
+        if (n)
+            bt.sel = (uint8_t)((int)bt.sel + (d > 0 ? 1 : -1) < 0 ? 0 : (int)bt.sel + (d > 0 ? 1 : -1) >= n ? n - 1 : (int)bt.sel + (d > 0 ? 1 : -1));
+    } else if (p == K_BT0 + 2u) {
+        if (plat_bta_state() != PLAT_BTA_SCANNING)
+            plat_bta_scan(1);
+    } else if (d > 0) {
+        if (bt_entry(bt.sel, t, &k)) {
+            if (k >= 0)
+                plat_bta_reconnect(k);
+            else
+                plat_bta_pick(-1 - k);
+        }
+    } else
+        plat_bta_hangup();
+}
+/* a knob's words: K1 ON / OFF, K2 the device, K3 what the search is doing, K4 the link's state */
+static const char *bt_text(prm_t p, char *t)
+{
+    static const char *const ST[] = {"OFF", "SEARCHING", "FOUND", "NONE FOUND", "CALLING", "LINKED", "SETTING UP",
+                                     "PLAYING", "REFUSED", "NO DEVICE", "FAILED", "READY"};
+    int s = plat_bta_state(), k;
+    if (p == K_BT0)
+        return bt.on ? "ON" : "OFF";
+    if (!bt.on)
+        return "-";
+    if (p == K_BT0 + 1u)
+        return bt_entry(bt.sel, t, &k) ? t : "NONE";
+    if (p == K_BT0 + 2u)
+        return s == PLAT_BTA_SCANNING ? "SEARCHING" : "TURN";
+    return s >= 0 && s < (int)(sizeof ST / sizeof ST[0]) ? ST[s] : "?";
+}
+#else                                    /* (the simulator, the browser: no radio) */
+static void bt_tick(void) {}
+static void bt_turn(prm_t p, int d) { (void)p; (void)d; app_say("BLUETOOTH", "NOT IN THIS BUILD"); }
+static const char *bt_text(prm_t p, char *t) { (void)t; return p == K_BT0 ? "OFF" : "-"; }
+#endif
+static uint32_t bt_sig(void)
+{
+#if FM1B_BT_AUDIO
+    return (uint32_t)plat_bta_state() | (uint32_t)bt.on << 5 | (uint32_t)bt.sel << 6 | (uint32_t)bt_count() << 11 |
+           (uint32_t)(bt.at && plat_ms() - bt.at < 900u) << 16;   /* (ui.c TOUCH_MS) */
+#else
+    return 0u;
+#endif
+}
+
 static void a4_take(uint32_t hz)
 {
     a4.hz = (uint16_t)(hz >= A4_LO && hz <= A4_HI ? hz : 440u);
@@ -4199,6 +4335,10 @@ static void encoders(void)
                 link_turn((uint32_t)p, d > 0);
                 continue;
             }
+            if (p >= (int32_t)K_BT0 && p <= (int32_t)K_BT0 + 3) {   /* FRASIL BT: BLUETOOTH's */
+                bt_turn((prm_t)p, d);
+                continue;
+            }
             if (p == (int32_t)K_TUNE) {      /* TUNE A4: a hertz a detent (quicker, more), stopping at 432 and 440 */
                 a4_take((uint32_t)a4_catch(a4.hz, clamp((int32_t)a4.hz + accel(e, d), (int32_t)A4_LO, (int32_t)A4_HI)));
                 a4.at = plat_ms() | 1u;
@@ -6937,6 +7077,7 @@ void app_frame(void)
     input();
     load_watch();
     batt_tick();
+    bt_tick();                           /* (FRASIL BT) */
     saver_tick();
 #ifndef PLAT_WEB
     learn_tick();                        /* (Learn's START: before the screen draws, PERFORM's VALUES after) */
