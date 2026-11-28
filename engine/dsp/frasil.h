@@ -179,7 +179,9 @@ void frasil_pump(float phase, float inc);
 void frasil_render(int32_t *lr, uint32_t n, float gain);   /* audio interrupt: n frames (a multiple of 64), 24-bit;
                                                            * gain 0..1 (MASTER) */
 void frasil_panic(void);                         /* silence now */
-void frasil_dub(float build, float thr, float gel);   /* FRASIL BT's DUB FX: BUILD, THROW, GEL, each 0..1 */
+void frasil_dub(float thr);                      /* FRASIL BT's DUB FX: THROW, 0..1 */
+void frasil_dub_stop(int on);                    /* TAPE STOP: 1 down to a stand, 0 back up */
+int frasil_dub_stopped(void);                    /* (at a stand) */
 void frasil_dub_kick(void);                      /* and KICK: a thud into the cloud */
 void frasil_cut(void);                           /* CUT: everything silent within two blocks, the tails too */
 void frasil_silence(void);                       /* silence now, the glints, their echoes and the cloud's tail too (not

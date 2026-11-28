@@ -84,7 +84,7 @@ enum { PG_SON, PG_DRONE, PG_CHOEUR, PG_CHOEUR2, PG_CHOEUR3, PG_PARTIELS, PG_PART
 #define K_LK0 (K_LINK + 1u)              /* and each track's NO LINK, LINKED: K_LK0 + 0 DRONE, 1 BASS, 2 GLINT, 3 MIDI (the
                                           * engine's LK_* bit), K2 .. K4 the three not followed (app.c page_knob) */
 #define K_BT0 (K_LK0 + 4u)              /* FRASIL BT: BLUETOOTH's K1 AUDIO, K2 DEVICE, K3 SEARCH, K4 CONNECT (app.c bt) */
-#define K_DUB0 (K_BT0 + 4u)             /* FRASIL BT: DUB FX's K1 BUILD, K2 THROW, K3 GEL, K4 KICK (app.c dub) */
+#define K_DUB0 (K_BT0 + 4u)             /* FRASIL BT: DUB FX's K1 TAPE STOP, K2 THROW, K4 KICK (app.c dub; K_DUB0 + 2: none) */
 #if FRS_LEAD
 typedef uint16_t prm_t;                  /* a setting's number on a page, the one turned last: past 255 with LEAD's (card #144) */
 #else
@@ -132,7 +132,7 @@ static const page_t PAGES[NPAGES] = {
     [PG_KEYS] = {"KEYS", B_HOME, T_ANY, {NPARAM, NPARAM, NPARAM, NPARAM}},   /* (the selected track's: app.c page_knob) */
     [PG_SCREEN] = {"SCREEN", B_GLO, T_ANY, {P_ANIM, P_SAVER, K_IDLE, K_HEAD}},   /* (SCREENSAVER: app.c saver) */
     [PG_ROUTING] = {"ROUTING", B_GLO, T_ANY, {P_FL_PRE, P_TP_PRE, P_PUMP_CLOUD, P_SPEAKER}},   /* (SPK/JACK: the settings') */
-    [PG_DUB] = {"DUB FX", B_FX, T_ANY, {K_DUB0, K_DUB0 + 1u, K_DUB0 + 2u, K_DUB0 + 3u}},   /* (FRASIL BT: app.c dub) */
+    [PG_DUB] = {"DUB FX", B_FX, T_ANY, {K_DUB0, K_DUB0 + 1u, NPARAM, K_DUB0 + 3u}},   /* (FRASIL BT: app.c dub) */
     [PG_BT] = {"BLUETOOTH", B_GLO, T_ANY, {K_BT0, K_BT0 + 1u, K_BT0 + 2u, K_BT0 + 3u}},   /* (FRASIL BT: app.c bt) */
     [PG_RECORD] = {"RECORD", B_GLO, T_ANY, {P_METRO, P_COUNT_IN, K_TUNE, NPARAM}},   /* (TUNE A4: the device's, as the
                                                                                     * metronome is) */

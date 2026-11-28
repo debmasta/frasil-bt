@@ -317,6 +317,20 @@ static void note_on(int note, float vel)
     voice_start(v, note, vel, 0);        /* its phases go on: no click, the new pitch from its level */
 }
 
+/* ---- FRASIL BT's DUB FX (the app's FX page): TAPE STOP every voice's pitch and pace falling to a stand (TAPE SPEED's
+ * br_pk and br_tk), the sound out as it gets there, back up quickly; THROW the dry sound into the cloud; KICK a thud of
+ * filtered noise into the cloud, a spring box knocked. Nothing kept, no memory of their own */
+static volatile float pf_throw;
+static volatile uint8_t pf_stop;
+static volatile uint32_t pf_kicks;
+static float pf_t, pf_kenv, pf_klp, pf_sp = 1.0f, pf_g = 1.0f;
+static uint32_t pf_kseen, pf_rng = 0x2545F491u;
+void frasil_dub(float thr) { pf_throw = thr < 0.0f ? 0.0f : thr > 1.0f ? 1.0f : thr; }
+void frasil_dub_stop(int on) { pf_stop = (uint8_t)(on != 0); }
+int frasil_dub_stopped(void) { return pf_sp <= 0.05f; }
+void frasil_dub_kick(void) { pf_kicks = pf_kicks + 1u; }
+#define PF_NOISE() (pf_rng ^= pf_rng << 13, pf_rng ^= pf_rng >> 17, pf_rng ^= pf_rng << 5, (float)(int32_t)pf_rng * (1.0f / 2147483648.0f))
+
 /* VINYL's stop (card #224, frasil_render's: CUT with the needle on the record): its time so far (s), -1 none; the
  * record's speed now, at the chunk's start; a note played in it: the queue held a block */
 #define VN_STOP 0.75f                    /* s */
@@ -1145,6 +1159,12 @@ static void render_part(float *ol, float *or_, uint32_t n)
     breath_noise(n);
     if (P.a4_l2 != 0.0f)                 /* TUNE A4 on the voices' pitch with TAPE SPEED (440 Hz: as it was, exactly) */
         br_pk *= fm_exp2f(P.a4_l2);
+    if (pf_stop || pf_sp < 1.0f) {       /* DUB FX's TAPE STOP: down to a stand in some 0.9 s, back up in 0.25 s */
+        pf_sp += pf_stop ? -(float)n * BR_INV_FS * (1.0f / 0.9f) : (float)n * BR_INV_FS * (1.0f / 0.25f);
+        pf_sp = pf_sp < 0.05f ? 0.05f : pf_sp > 1.0f ? 1.0f : pf_sp;
+        br_pk *= pf_sp * pf_sp;          /* (the pitch falling faster at the end, as a tape's does) */
+        br_tk *= pf_sp;
+    }
     for (i = 0; i < n; i++)
         ol[i] = or_[i] = 0.0f;
     /* envelope coefficients a chunk: one-pole to the target, a third of the time a time constant */
@@ -2505,21 +2525,6 @@ void frasil_lv(br_live *c)
     nuage_lv(c);
 }
 
-/* ---- FRASIL BT's DUB FX (the app's FX page, its four knobs): BUILD a high-pass rising over the whole mix with a noise
- * riser, back down at once (the drop); THROW the dry sound into the cloud; GEL the GLINT delay's repeats running away
- * (glint.c); KICK a thud of filtered noise into the cloud, a spring box knocked. Nothing kept, no memory of their own */
-static volatile float pf_build, pf_throw;
-static volatile uint32_t pf_kicks;
-static float pf_b, pf_t, pf_hp[2], pf_lo[2], pf_bp[2], pf_kenv, pf_klp;
-static uint32_t pf_kseen, pf_rng = 0x2545F491u;
-void frasil_dub(float build, float thr, float gel)
-{
-    pf_build = build < 0.0f ? 0.0f : build > 1.0f ? 1.0f : build;
-    pf_throw = thr < 0.0f ? 0.0f : thr > 1.0f ? 1.0f : thr;
-    glint_gel(gel);
-}
-void frasil_dub_kick(void) { pf_kicks = pf_kicks + 1u; }
-#define PF_NOISE() (pf_rng ^= pf_rng << 13, pf_rng ^= pf_rng >> 17, pf_rng ^= pf_rng << 5, (float)(int32_t)pf_rng * (1.0f / 2147483648.0f))
 
 static volatile uint32_t renders;        /* (frasil_renders) */
 uint32_t frasil_renders(void) { return renders; }
@@ -3201,33 +3206,13 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
                     mxl[k] += a;
                     mxr[k] += a;
                 }
-                if (pf_build > 0.0f || pf_b > 0.0005f) {   /* DUB FX: BUILD, a high-pass rising, a noise riser; down at once */
-                    float db = (pf_build - pf_b) / (float)(e - c);
-                    if (pf_build < pf_b - 0.2f) {   /* (a drop: there now, not a slide down) */
-                        pf_b = pf_build;
-                        db = 0.0f;
-                    }
+                if (pf_sp < 0.35f || pf_g < 1.0f)   /* DUB FX: TAPE STOP, the sound out as it comes to a stand */
                     for (k = 0; k < e - c; k++) {
-                        float b2, a, f, rl, x;
-                        int s;
-                        pf_b += db;
-                        b2 = pf_b * pf_b;
-                        a = 0.0003f + b2 * 0.22f;              /* (the high-pass: a few Hz up to some 1.6 kHz) */
-                        f = 0.043f * fm_exp2f(pf_b * 4.5f);     /* (the riser's band: 300 Hz up to some 7 kHz) */
-                        f = f > 1.0f ? 1.0f : f;
-                        rl = b2 * 0.06f;
-                        for (s = 0; s < 2; s++) {
-                            float *y = s ? &mxr[k] : &mxl[k];
-                            pf_hp[s] += a * (*y - pf_hp[s]);
-                            x = PF_NOISE();
-                            pf_lo[s] += f * pf_bp[s];
-                            pf_bp[s] += f * (x - pf_lo[s] - 0.35f * pf_bp[s]);
-                            *y = *y - pf_hp[s] + pf_bp[s] * rl;
-                        }
+                        float g = pf_sp < 0.35f ? pf_sp * (1.0f / 0.35f) : 1.0f;
+                        pf_g += (g - pf_g) * 0.002f;
+                        mxl[k] *= pf_g;
+                        mxr[k] *= pf_g;
                     }
-                    if (pf_b <= 0.0005f)
-                        pf_hp[0] = pf_hp[1] = pf_lo[0] = pf_lo[1] = pf_bp[0] = pf_bp[1] = 0.0f;
-                }
                 for (k = 0, i = c; i < e; i++, k++) {   /* out: the soft limit, the peak, MASTER */
                     float l = br_soft(mxl[k]), r = br_soft(mxr[k]), a = fm_fabsf(l) > fm_fabsf(r) ? fm_fabsf(l) : fm_fabsf(r);
                     peak = a > peak ? a : peak;

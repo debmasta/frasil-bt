@@ -1322,39 +1322,37 @@ static void bt_turn(prm_t p, int d) { (void)p; (void)d; app_say("BLUETOOTH", "NO
 static const char *bt_text(prm_t p, char *t) { (void)t; return p == K_BT0 ? "OFF" : "-"; }
 #endif
 
-/* ---- FRASIL BT: FX's DUB FX, to perform (not kept: all 0 at power-on). K1 BUILD: right, the high-pass and the riser
- * up; one detent left, the DROP (back to 0 at once). K2 THROW: the dry sound into the cloud. K3 GEL: GLINT's repeats
- * running away. K4 KICK: each detent a thud into the cloud */
+/* ---- FRASIL BT: FX's DUB FX, to perform (not kept: off at power-on). K1 TAPE STOP: right, every voice slows to a
+ * stand; left, back up. K2 THROW: the dry sound into the cloud. K4 KICK: each detent a thud into the cloud */
 static struct {
-    int16_t v[3];                        /* BUILD, THROW, GEL: 0 .. 48 */
+    int16_t thr;                         /* THROW: 0 .. 48 */
+    uint8_t stop;
     uint32_t at;
     prm_t p;
 } dub;
 static void dub_turn(prm_t p, int32_t steps, int d)
 {
-    uint32_t k = (uint32_t)(p - K_DUB0);
     dub.p = p;
     dub.at = plat_ms() | 1u;
-    if (k == 3u) {
+    if (p == K_DUB0 + 3u)
         frasil_dub_kick();
-        return;
+    else if (p == K_DUB0) {
+        dub.stop = (uint8_t)(d > 0);
+        frasil_dub_stop(dub.stop);
+    } else if (p == K_DUB0 + 1u) {
+        int32_t v = dub.thr + steps;
+        dub.thr = (int16_t)(v < 0 ? 0 : v > 48 ? 48 : v);
+        frasil_dub((float)dub.thr / 48.0f);
     }
-    if (k == 0u && d < 0) {
-        if (dub.v[0])
-            app_say("DUB FX", "DROP");
-        dub.v[0] = 0;
-    } else {
-        int32_t v = dub.v[k] + steps;
-        dub.v[k] = (int16_t)(v < 0 ? 0 : v > 48 ? 48 : v);
-    }
-    frasil_dub((float)dub.v[0] / 48.0f, (float)dub.v[1] / 48.0f, (float)dub.v[2] / 48.0f);
 }
 static const char *dub_text(prm_t p, char *t)
 {
-    uint32_t k = (uint32_t)(p - K_DUB0), v;
-    if (k == 3u)
+    uint32_t v;
+    if (p == K_DUB0 + 3u)
         return "TURN";
-    v = (uint32_t)dub.v[k] * 100u / 48u;
+    if (p == K_DUB0)
+        return dub.stop ? (frasil_dub_stopped() ? "STOPPED" : "STOPPING") : "PLAYING";
+    v = (uint32_t)dub.thr * 100u / 48u;
     if (v >= 100u) { t[0] = '1'; t[1] = '0'; t[2] = '0'; t[3] = 0; }
     else if (v >= 10u) { t[0] = (char)('0' + v / 10u); t[1] = (char)('0' + v % 10u); t[2] = 0; }
     else { t[0] = (char)('0' + v); t[1] = 0; }

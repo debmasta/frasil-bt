@@ -64,8 +64,7 @@ static uint32_t sp_age, sp_rng = 0x6C8E9CF5u;
 static uint32_t dl_n = DL_N(44100);     /* (glint_init; FRASIL BT: shorter while glint_lend has lent the left line's
                                           * tail out) */
 static uint32_t dl_lent;
-static float gl_gel;                     /* FRASIL BT's DUB FX: GEL, the repeats running away (0..1: glint_gel) */
-void glint_gel(float g) { gl_gel = br_clampf(g, 0.0f, 1.0f); }                 /* FRASIL BT: half-rate samples lent off the left line's end (0: none) */
+                 /* FRASIL BT: half-rate samples lent off the left line's end (0: none) */
 
 static inline float tsin(uint32_t ph)
 {
@@ -532,8 +531,6 @@ void glint_delay(float *l, float *r, float *send_l, float *send_r, uint32_t n, c
     if (dly.d > (float)dl_n - 2.0f)
         dly.d = (float)dl_n - 2.0f;
     float fb = br_clampf(p->delay_fb, 0.0f, 1.0f) * 0.88f, snd = p->space, mt = br_clampf(p->delay_mix, 0.0f, 1.0f);
-    fb += (0.985f - fb) * gl_gel;        /* (GEL: towards the repeats that never fade, the delay heard at least so much) */
-    mt = mt < gl_gel * 0.7f ? gl_gel * 0.7f : mt;
     float kd = br_k(0.0015f), klp = br_k(0.72f), khp = br_k(0.034f);   /* (a half-rate sample's, at 44.1 kHz) */
     dly.mix += (mt - dly.mix) * br_k(0.1f);
     if (dly.mix < 0.001f && fb < 0.001f)

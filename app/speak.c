@@ -199,12 +199,12 @@ static void sp_knob_at(uint32_t pg, uint32_t p, uint32_t x, int now)
         return;
     }
     if (p >= K_DUB0 && p <= K_DUB0 + 3u) {   /* FRASIL BT: DUB FX's */
-        static const char *const N[4] = {"BUILD ", "THROW ", "GEL ", "KICK "};
+        static const char *const N[4] = {"TAPE STOP ", "THROW ", "", "KICK "};
         char t[6];
         (void)x;
         sp_add(N[p - K_DUB0]);
         sp_add(dub_text((prm_t)p, t));
-        if (p != K_DUB0 + 3u)
+        if (p == K_DUB0 + 1u)
             sp_add(" PERCENT");
         return;
     }

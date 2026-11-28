@@ -2136,17 +2136,17 @@ static void cell_w(int32_t x, int32_t y, int p, int32_t w)   /* a parameter: its
     }
 #endif
     if (p >= (int)K_DUB0 && p <= (int)K_DUB0 + 3) {   /* FRASIL BT: DUB FX's BUILD, THROW, GEL (%), KICK */
-        static const char *const DUB_NAME[4] = {"BUILD", "THROW", "GEL", "KICK"};
+        static const char *const DUB_NAME[4] = {"TAPE STOP", "THROW", "", "KICK"};
         char t[6];
         int32_t e;
         const char *v = dub_text((prm_t)p, t);
         hot = dub.at && dub.p == (prm_t)p && plat_ms() - dub.at < TOUCH_MS;
         badge_of(x + 7, y + 7, p, -1);
         text_t(x + BADGE_W, y, &FONT_XS, DUB_NAME[p - (int)K_DUB0], hot ? C_LAMP : C_MIST, 1);
-        e = cv_text(x, y + 15 - oy, &FONT_M, v, C_FOG);
-        if (p != (int)K_DUB0 + 3) {
+        e = cv_text(x, y + 15 - oy, text_w(&FONT_M, v) > w + 4 ? &FONT_B : &FONT_M, v, C_FOG);
+        if (p == (int)K_DUB0 + 1) {
             cv_text(e + 4, y + 15 + (int32_t)FONT_M.h - (int32_t)FONT_XS.h - 1 - oy, &FONT_XS, "%", C_MIST);
-            gauge(x, y + 41, w, (float)dub.v[p - (int)K_DUB0] / 48.0f, hot ? C_LAMP : C_MIST);
+            gauge(x, y + 41, w, (float)dub.thr / 48.0f, hot ? C_LAMP : C_MIST);
         }
         return;
     }
@@ -5727,7 +5727,8 @@ static void ui_frame(void)
                          : p >= K_LINK && p <= K_LK0 + 3u ? (uint32_t)(lk.bits | lk.follow << 4) |
                                                                 (uint32_t)(link_hot(p)) << 8
                          : p >= K_BT0 && p <= K_BT0 + 3u ? bt_sig()
-                         : p >= K_DUB0 && p <= K_DUB0 + 3u ? (uint32_t)dub.v[p - K_DUB0 < 3u ? p - K_DUB0 : 0u] |
+                         : p >= K_DUB0 && p <= K_DUB0 + 3u ? ((uint32_t)dub.thr | (uint32_t)dub.stop << 6 |
+                                                                 (uint32_t)frasil_dub_stopped() << 7) |
                                                                  (uint32_t)(dub.at && dub.p == p && now - dub.at < TOUCH_MS) << 8
                          : p == K_TUNE ? a4.hz | (uint32_t)(a4.at && now - a4.at < TOUCH_MS) << 9 : 0u);
         s3 = sig_add(s3, p < NPARAM ? (uint32_t)(int32_t)(mod_of(p) * 2.0f) : 0u);
