@@ -1273,12 +1273,25 @@ static void bt_tick(void)                /* (app_frame) the memory back once the
         bt.was = (uint8_t)s;
     }
 }
+#if FM1B_UPD
+void plat_upd_enter(void);               /* FLY SWITCH BT (upd/fw/fm1b_upd.c): reset into the update over Bluetooth LE */
+static uint32_t bt_fly;                  /* K3 turned left once (plat_ms | 1): a second left turn within 3 s goes */
+#endif
 static void bt_turn(prm_t p, int d)
 {
     char t[18];
     int k, n;
     bt.p = p;
     bt.at = plat_ms() | 1u;
+#if FM1B_UPD
+    if (p == K_BT0 + 2u && d < 0) {      /* FLY SWITCH BT: K3 left, twice, the firmware swapped from the phone */
+        if (bt_fly && plat_ms() - bt_fly < 3000u)
+            plat_upd_enter();            /* (never comes back) */
+        bt_fly = plat_ms() | 1u;
+        app_say("FLY SWITCH BT", "K3 LEFT AGAIN: GO");
+        return;
+    }
+#endif
     if (p == K_BT0)
         bt_set(d > 0);
     else if (!bt.on)

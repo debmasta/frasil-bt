@@ -9,6 +9,8 @@ ble_stack = "own"              # fm1-base's own stack (nothing of JieLi's)
 bt_audio = true                # A2DP out to headphones and speakers (SBC)
 bt_audio_mem = "app"           # its 17.7 KB of buffers lent by the app while it is on (app.c bt_mem: GLINT's delay's
                                # second half, the delay held to its first half meanwhile)
+upd_ble = "../upd"             # FLY SWITCH BT: the firmware swapped from a phone over Bluetooth LE (upd/: its unit, first in
+                               # the flash; fm1-base patched by upd/fm1-base.patch at build: build.sh)
 ble_diag = false               # the link layer's diagnostics out (2.4 KB of RAM)
 ram_layout = "packed"          # one SRAM budget: the RAM code's unused room goes to the rest (Bluetooth's RAM)
 backup = true                  # the scenes and the settings backed up and restored over USB (device/backup.c)
