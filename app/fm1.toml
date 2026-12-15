@@ -19,8 +19,8 @@ backup_holds = "the 16 scenes and the settings"
 mirror = true                  # the screen and the panel mirrored over USB-MIDI (device/mirror.c, card #279: GitHub issue
                                # #9, the screen big on a computer, a phone or an iPad); off until a viewer asks, its work
                                # in the main loop only (app.h MR_SEGW, MRQ: its RAM; ui.c app_redraw)
-pool_spare = 5120              # the pool kept spare (fm1-base's 8192): the mirror took 3080 B of it (its rows' hashes,
-                               # its two frame buffers), 5588 B free at 3.4; nothing taken from the sound
+pool_spare = 900               # the pool kept spare (fm1-base's 8192): the mirror took 3080 B of it, FLY SWITCH BT's unit
+                               # 5.2 KB (the BLE stack it keeps up while it writes); nothing taken from the sound
 include = ["../engine", "../engine/dsp"]   # FRASIL's engine (engine/: the sound and the brain, no FM-1)
 o2 = ["../engine/dsp/*.c"]     # the DSP at -O2, compiled apart
 o2_cflags = ["-DFRS_LEAD=1"]   # with the LEAD, as app.h has it (card #144; the engine's own builds without it)
