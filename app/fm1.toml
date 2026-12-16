@@ -21,7 +21,7 @@ ram_layout = "packed"          # ... which only fits with the RAM code's, .data/
 backup = true                  # the scenes and the settings backed up and restored over USB (device/backup.c)
 backup_ext = "frasil"          # the backup files: scenes.frasil
 backup_holds = "the 16 scenes and the settings"
-mirror = true                  # the screen and the panel mirrored over USB-MIDI (device/mirror.c, card #279: GitHub issue
+mirror = false                 # FRASIL BT: off (its flash and RAM to Bluetooth and FLY SWITCH BT); the screen and the panel mirrored over USB-MIDI (device/mirror.c, card #279: GitHub issue
                                # #9, the screen big on a computer, a phone or an iPad); off until a viewer asks, its work
                                # in the main loop only (app.h MR_SEGW, MRQ: its RAM; ui.c app_redraw)
 lcd_panel = true               # the M-VAVE panel's own ST7789V setup after the reset (porch, gate voltages, VCOM, supplies,
