@@ -36,6 +36,8 @@ o2 = ["../engine/dsp/*.c"]     # the DSP at -O2, compiled apart
 o2_cflags = ["-DFRS_LEAD=1", "-DFRS_STEMS=0"]   # with the LEAD, as app.h has it (card #144; the engine's own builds
                                # without it); the tracks apart with usb_audio_channels = 10 (cards #257, #313)
 words = "words.tsv"
+font_trim = true               # FRASIL BT: each glyph stored as its lit box only (the same pixels, the fonts about half
+                               # as big in flash: room for Bluetooth and FLY SWITCH BT)
 gen = ["tools/gen_logo.py assets/frasil-logo.png {gen}/frasil_logo.h 216",   # the logo, 4-bit, for the screen
        "tools/gen_logo.py assets/frasil-logo.png {gen}/frasil_saver.h 112 SAVER"]   # and smaller, the screensaver's
 # the site
