@@ -37,7 +37,8 @@ fi
 # its build and check, the boot into it), put back when the build ends; already applied (a build cut short): kept
 if [ -f upd/fm1-base.patch ] && git -C base apply --check ../upd/fm1-base.patch 2>/dev/null; then
     git -C base apply ../upd/fm1-base.patch
-    trap 'git -C base apply -R ../upd/fm1-base.patch' EXIT
+    git -C base/bsp apply ../../upd/bsp.patch   # USB audio: 48 frames every packet at 48 kHz (phones)
+    trap 'git -C base apply -R ../upd/fm1-base.patch; git -C base/bsp apply -R ../../upd/bsp.patch' EXIT
 elif [ -f upd/fm1-base.patch ] && ! git -C base apply -R --check ../upd/fm1-base.patch 2>/dev/null; then
     echo "build.sh: upd/fm1-base.patch does not apply to base/"; exit 1
 fi
