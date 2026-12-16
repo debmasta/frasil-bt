@@ -12,7 +12,7 @@ bt_audio_mem = "app"           # its 17.7 KB of buffers lent by the app while it
 upd_ble = "../upd"             # FLY SWITCH BT: the firmware swapped from a phone over Bluetooth LE (upd/: its unit, first in
                                # the flash; fm1-base patched by upd/fm1-base.patch at build: build.sh)
 ble_diag = false               # the link layer's diagnostics out (2.4 KB of RAM)
-usb_audio_channels = 10        # the tracks apart (cards #257, #313): GLO › RECORD's USB AUDIO, STEREO the master alone
+# usb_audio_channels = 10      # FRASIL BT: off (its 16 KB of RAM to Bluetooth): the tracks apart (cards #257, #313): GLO › RECORD's USB AUDIO, STEREO the master alone
                                # on 1-2 (at first), TRACKS 10 channels, DRONE 1-2, GLINT 3-4, BASS 5-6, LEAD 7-8, FX
                                # 9-10 (app.h FRS_STEMS, plat_usb_tracks), 44.1 kHz only; its 1024-frame ring (fm1-base
                                # unity.c, the stereo build's depth) 20 KB instead of 4 KB; the SMK-37's too
@@ -33,7 +33,7 @@ pool_spare = 900               # the pool kept spare (fm1-base's 8192): the mirr
                                # 5.2 KB (the BLE stack it keeps up while it writes); nothing taken from the sound
 include = ["../engine", "../engine/dsp"]   # FRASIL's engine (engine/: the sound and the brain, no FM-1)
 o2 = ["../engine/dsp/*.c"]     # the DSP at -O2, compiled apart
-o2_cflags = ["-DFRS_LEAD=1", "-DFRS_STEMS=1"]   # with the LEAD, as app.h has it (card #144; the engine's own builds
+o2_cflags = ["-DFRS_LEAD=1", "-DFRS_STEMS=0"]   # with the LEAD, as app.h has it (card #144; the engine's own builds
                                # without it); the tracks apart with usb_audio_channels = 10 (cards #257, #313)
 words = "words.tsv"
 gen = ["tools/gen_logo.py assets/frasil-logo.png {gen}/frasil_logo.h 216",   # the logo, 4-bit, for the screen

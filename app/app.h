@@ -19,7 +19,7 @@
                                           * pads' and controls'); the o2 units' too (fm1.toml o2_cflags), before any
                                           * engine header */
 #if FM1B_UAC_CH == 10 && !defined PLAT_WEB
-#define FRS_STEMS 1                      /* the tracks apart on the USB audio input (cards #257, #313, fm1.toml
+#define FRS_STEMS 0                      /* the tracks apart on the USB audio input (cards #257, #313, fm1.toml
                                           * usb_audio_channels = 10): GLO › RECORD's USB AUDIO, STEREO the mix alone,
                                           * TRACKS DRONE, GLINT, BASS, LEAD, FX on 1..10 (app.c uaud: plat_usb_tracks,
                                           * frasil_stems, plat_usb_ch; the simulator's usbwav records them; the
