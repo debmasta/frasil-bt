@@ -96,8 +96,6 @@ enum { PG_SON, PG_DRONE, PG_CHOEUR, PG_CHOEUR2, PG_CHOEUR3, PG_PARTIELS, PG_PART
 #define MC_N 8u
 #define K_USB (K_MC0 + MC_N)              /* RECORD's K4, USB AUDIO: STEREO, TRACKS (card #313: app.c uaud; the device's, in
                                           * OBJ_MSEQ's head; no setting, none in the schema), with FRS_STEMS */
-#define K_BT0 (K_USB + 1u)              /* FRASIL BT: BLUETOOTH's K1 AUDIO, K2 DEVICE, K3 SEARCH, K4 CONNECT (app.c bt) */
-#define K_DUB0 (K_BT0 + 4u)             /* FRASIL BT: DUB FX's K1 TAPE STOP, K2 THROW, K4 KICK (app.c dub; K_DUB0 + 2: none) */
 #if FRS_LEAD
 typedef uint16_t prm_t;                  /* a setting's number on a page, the one turned last: past 255 with LEAD's (card #144) */
 #else
@@ -116,6 +114,11 @@ _Static_assert(K_PV0 + 3u <= (prm_t)-1, "PERFORM's knobs, past the settings, fit
 #define K_CCN0 (K_CC0 + 4u)
 _Static_assert(K_CCN0 + 3u <= (prm_t)-1, "MIDI CC's knobs (card #333), past the settings, fit a page's bytes");
 #endif
+/* FRASIL BT's own knobs, past every one of 3.5's (PERFORM's, MIDI CC's): BLUETOOTH's K1 AUDIO, K2 DEVICE, K3 SEARCH,
+ * K4 CONNECT (app.c bt); DUB FX's K1 TAPE STOP, K2 THROW, K4 KICK (app.c dub; K_DUB0 + 2: none) */
+#define K_BT0 (K_PV0 + 12u)
+#define K_DUB0 (K_BT0 + 4u)
+_Static_assert(K_DUB0 + 3u <= (prm_t)-1, "FRASIL BT's knobs fit a page's bytes");
 typedef struct {
     const char *name;
     uint8_t button;
@@ -251,7 +254,7 @@ static const page_t PAGES[NPAGES] = {
 #endif
 #endif
 };
-_Static_assert(K_DUB0 + 3u <= (prm_t)-1 && K_MC0 + MC_N - 1u < K_USB && K_USB < K_BT0, "the pages' own knobs, past the settings, fit a page's bytes");
+_Static_assert(K_MC0 + MC_N - 1u < K_USB && K_USB < K_PV0, "the pages' own knobs, past the settings, fit a page's bytes");
 /* LOFI TAPE's two as its MEDIA has them (card #229): VINYL, AM or PHONE their own name, LOFI VINYL, LOFI AM II; TAPE
  * or OFF, LOFI TAPE's. The title, the reader, the LFO TARGETs' section; +5 the medium alone (ROUTING's block, its K2).
  * The schema keeps PAGES' names */
