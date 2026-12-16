@@ -2644,12 +2644,20 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
 #if FRS_LEAD
             mx_ramp(mixl, mixr, rinl, rinr, m, &mx_was[0], P.mx_drone);
 #endif
+            if (P.cl_drone > 0.0f) {     /* CLOUD FROM SELECTED: the drones out of the cloud (their share only) */
+                const float g = 1.0f - P.cl_drone;
+                for (i = 0; i < m; i++) {
+                    rinl[i] *= g;
+                    rinr[i] *= g;
+                }
+            }
         }
         prof(FR_PROF_GLINT);
         {                                /* the glints at their level: dry beside the drones, their share into the
                                           * reverb, their echoes on them alone */
             glint_params_t gp = T.glint;
             gp.level *= P.mx_glint;
+            gp.space *= 1.0f - P.cl_glint;   /* (CLOUD FROM SELECTED: its share, as far as it is kept in) */
             glint_render(spl, spr, rinl, rinr, m, &gp);
             glint_delay(spl, spr, rinl, rinr, m, &gp);
         }
@@ -2705,7 +2713,7 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
                                                           * the cloud fed them so (GLINT's share: SPACE's, glint_render's) */
                 const flk_t *f = &flk[k];
                 uint32_t e = c + 32u > m ? m : c + 32u, b = f->pre ? (uint32_t)f->bits : 0u;
-                float fm = f->m0, sp = T.glint.space;
+                float fm = f->m0, sp = T.glint.space * (1.0f - P.cl_glint), gdc = 1.0f - P.cl_drone;
                 int hp = f->type == 2;
                 if (f->reset)
                     for (j = 0; j < 12u; j++)
@@ -2727,8 +2735,8 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
                         bsr[i] += (svf(bsr[i], &pf[10], &pf[11], f->c1, f->c2, f->c3, f->k, hp) - bsr[i]) * fm;
                     }
                     if (b & 3u) {
-                        rinl[i] = mixl[i] + sp * spl[i];
-                        rinr[i] = mixr[i] + sp * spr[i];
+                        rinl[i] = mixl[i] * gdc + sp * spl[i];
+                        rinr[i] = mixr[i] * gdc + sp * spr[i];
                     }
                 }
             }
@@ -2741,6 +2749,7 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
 #else
             float g1 = T.bass.space * P.mx_bass;
 #endif
+            g1 *= 1.0f - P.cl_bass;      /* (CLOUD FROM SELECTED) */
             if (g1 > 0.0f || bs_send > 0.0f) {
                 float g = bs_send, ds = (g1 - g) * (1.0f / (float)m), hk = 1130.97f * BR_INV_FS, pn = pan_s[2];
                 float l = pn > 0.0f ? fm_sin_turns(0.25f - 0.25f * pn) : 1.0f, r = pn < 0.0f ? fm_sin_turns(0.25f + 0.25f * pn) : 1.0f;
@@ -2757,8 +2766,12 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
             bs_send = g1;
         }
 #if FRS_LEAD
-        ld_on = lead_render(ldb, noise, rinl, rinr, m, &T.lead, shed);   /* (its share of the cloud with the others'; the
-                                                               * shedding: POLY's voices fewer at its last steps) */
+        {                                /* (its share of the cloud with the others', as far as CLOUD FROM SELECTED
+                                          * keeps it in; the shedding: POLY's voices fewer at its last steps) */
+            lead_params_t lp = T.lead;
+            lp.space *= 1.0f - P.cl_lead;
+            ld_on = lead_render(ldb, noise, rinl, rinr, m, &lp, shed);
+        }
 #endif
         /* the reverb, and the mix of dry and wet (equal power: SPACE), the cloud's return at its level */
         prof(FR_PROF_CLOUD);
@@ -2796,6 +2809,7 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
 #endif
         prof(FR_PROF_MIX);
         wd = fm_cosf(P.mix * 1.5707963f);
+        wd += (1.0f - wd) * P.cl_drone;  /* (CLOUD FROM SELECTED: the drones kept out of it dry at full) */
         ww = fm_sinf(P.mix * 1.5707963f) * 1.2f * P.mx_cloud;
         dg = (gain - gain_now) * (1.0f / (float)m);
         /* PUMP: the beat's phase, following the main loop's (a nudge, or a jump when far) */

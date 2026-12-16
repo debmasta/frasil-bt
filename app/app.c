@@ -1018,8 +1018,9 @@ static void mout_unbyte(uint8_t b, uint8_t head)
     o = o > 3 ? o - 8 : o;
     mout.oct = (int8_t)clamp(o, -3, 2);
 }
-#define HEAD_BYTE() ((uint8_t)(hdr.dark | mout_oct_bits() | (uint32_t)st.v[P_TRANSPORT] << 5))   /* settings_t.head: DARK,
-                                          * MIDI's OCTAVE, CLOCK OUT, TRANSPORT, NOTES OUT */
+#define HEAD_BYTE() ((uint8_t)(hdr.dark | mout_oct_bits() | (uint32_t)st.v[P_TRANSPORT] << 5 | (uint32_t)st.cl_sel << 7))
+                                         /* settings_t.head: DARK, MIDI's OCTAVE, CLOCK OUT, TRANSPORT, NOTES OUT, CLOUD
+                                          * FROM SELECTED (its last bit, 0 in an earlier record: ALL TRACKS) */
 #define MOUT_SEL() (mout.sel != 0)
 #define MD_REC_ON() (md[MD_REC] != 0)   /* (MIDI's sequence recording, card #169) */
 #define MD_SAVE(s) md_save(s)
@@ -1036,7 +1037,7 @@ static int32_t mout_sel_at(void) { return (int32_t)st.v[P_KB]; }
 #define TRK_COL(t) (t)
 static int8_t oct_frasil(void) { return fm.octave; }
 static void oct_frasil_set(int8_t o) { fm.octave = o; }
-#define HEAD_BYTE() ((uint8_t)(hdr.dark | (uint32_t)st.v[P_TRANSPORT] << 5))
+#define HEAD_BYTE() ((uint8_t)(hdr.dark | (uint32_t)st.v[P_TRANSPORT] << 5 | (uint32_t)st.cl_sel << 7))
 #endif
 static uint32_t leds_now, midleds_now, glowleds_now, keyleds_now, keymid_now;   /* the lights last set (the tests) */
 static volatile uint8_t oct_soft;        /* OCT- and OCT+ in their blink now (app_tick lights them) */
@@ -3296,6 +3297,8 @@ static void state_load(void)
         if (scn.s[i].tempo > PD[P_TEMPO].max)
             scn.s[i].tempo = set.magic == SET_MAGIC && set.tempo <= PD[P_TEMPO].max ? set.tempo : PD[P_TEMPO].def;
     hdr.dark = set.magic == SET_MAGIC && (set.head & 1u);   /* HEADER (an earlier record, none: INVERT) */
+    st.cl_sel = set.magic == SET_MAGIC && (set.head >> 7 & 1u);   /* CLOUD FROM SELECTED (none: ALL TRACKS) */
+    st.engine_dirty = 1;
 #if FRS_MIDI_OUT
     mout_unbyte(set.magic == SET_MAGIC ? set.mout : 0u, set.magic == SET_MAGIC ? set.head : 0u);   /* MIDI OUT's */
     md_dev_load();                       /* (RETURN: OBJ_MSEQ's head, card #169) */
@@ -4404,6 +4407,23 @@ static void encoders(void)
                 continue;
             if (p == P_TEMPO && ext_bpm())   /* TEMPO (EXT): the MIDI clock's, nothing to turn */
                 continue;
+        }
+        if (fm.page == PG_NUAGE && e == EN_K4 && b_held(B_OCTDN) && !b_held(B_OCTUP)) {   /* CLOUD's K4, OCT- held:
+                                          * CLOUD FROM, right SELECTED TRACK (the cloud, FREEZE with it, on the track
+                                          * SELECT is on alone), left ALL TRACKS (each its share, as ever); kept in the
+                                          * settings (HEADER's byte) */
+            if (!(fm.hold_done >> B_OCTDN & 1u)) {
+                fm.octave = pv.oct;
+                b_used(B_OCTDN);
+            }
+            if (st.cl_sel != (d > 0)) {
+                st.cl_sel = (uint8_t)(d > 0);
+                st.engine_dirty = 1;
+                if (!fm.prefs_due)
+                    fm.prefs_due = 1;
+            }
+            app_say("CLOUD FROM", st.cl_sel ? "SELECTED TRACK" : "ALL TRACKS");
+            continue;
         }
 #if FRS_LEAD
         if ((fm.page == PG_MIXER || (fm.page == PG_NUAGE3 && e == EN_K4)) && b_held(B_OCTDN) && !b_held(B_OCTUP) &&

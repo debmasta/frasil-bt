@@ -207,6 +207,11 @@ int frs_state_link(const uint8_t *in, uint32_t n);   /* its TRACKS LINK alone, a
 #define FRS_ASH_LFILT 16u
 void frs_ashape_set(uint32_t bits);      /* the five at once (past FRS_ASH_LFILT's: none) */
 uint32_t frs_ashape_get(void);
+/* CLOUD FROM SELECTED: the cloud fed by the selected track alone (KEYS' track, P_KB), the others' shares out of it (the
+ * drones then dry at full), the selected one's at least half. Off at first; no setting, in no scene: a shell's own. From
+ * the thread that renders */
+void frs_cloud_sel_set(int on);
+int frs_cloud_sel_get(void);
 /* LEAD CH (card #228, the FM-1's GLO › MIDI K4): the LEAD's MIDI channel, 0 OFF, 1 .. 16, 17 OMNI (FRS_LDCH_DEF, OFF,
  * at the start: a take with notes on a channel, a setup sending on one, as before it; past 17 OFF), its notes as they
  * come, MONO's or POLY's as the keys'; chord: on POLY, each one HARMONY's chord as a key on CHORD plays it (the FM-1's

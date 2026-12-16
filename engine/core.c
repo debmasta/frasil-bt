@@ -59,6 +59,8 @@ static struct {
     uint8_t metro;                       /* REC's metronome: a tick on each beat while a sequencer records LIVE */
     uint32_t clicks, hiclicks;           /* its ticks since RECORD went on, and the higher ones (the tests) */
     uint8_t engine_dirty;
+    uint8_t cl_sel;                      /* CLOUD FROM SELECTED: the cloud fed by the selected track alone (P_KB's), the
+                                          * others kept out of it. No setting: the device's (the FM-1's in its settings) */
     uint8_t ashape;                      /* ATTACK SHAPE (card #122): a bit an envelope (ASH_*) its LINE, 0 its CURVE (as
                                           * ever). No setting: of the moment, in no scene; the state keeps it (STATE_ASHAPE) */
 #if FRS_LEAD
@@ -665,6 +667,25 @@ static void engine_push(void)
     b.lead.line = (st.ashape & ASH_LEAD) != 0;
     b.lead.fline = (st.ashape & ASH_LFILT) != 0;
 #endif
+    if (st.cl_sel) {                     /* CLOUD FROM SELECTED: the selected track alone into the cloud, its share at
+                                          * least half (a bass at 0 heard in it), the return so too (the drones' SPACE
+                                          * is the return's level when they are out) */
+        uint32_t k = st.v[P_KB];
+        b.cl_drone = k == 0u ? 0.0f : 1.0f;
+        b.cl_glint = k == 1u ? 0.0f : 1.0f;
+        b.cl_bass = k == 2u ? 0.0f : 1.0f;
+        b.cl_lead = k == 3u ? 0.0f : 1.0f;
+        if (k != 0u && b.mix < 0.5f)
+            b.mix = 0.5f;
+        if (k == 1u && b.glint.space < 0.5f)
+            b.glint.space = 0.5f;
+        if (k == 2u && b.bass.space < 0.5f)
+            b.bass.space = 0.5f;
+#if FRS_LEAD
+        if (k == 3u && b.lead.space < 0.5f)
+            b.lead.space = 0.5f;
+#endif
+    }
     b.tape_l2 = tape_l2;                 /* TAPE SPEED as it glides (tape_run): the pitch, and the times unless clocked */
     b.time_l2 = tape_clocked ? 0.0f : tape_l2;
     tape_sent = tape_l2;
@@ -2556,6 +2577,8 @@ static void param_set(int p, int32_t x)
         metro_free = x == 2;
     }
     if (p == P_KB) {                     /* what the keys play (what sounds stays) */
+        if (st.cl_sel)
+            st.engine_dirty = 1;         /* (CLOUD FROM SELECTED: the cloud follows it) */
         st.glint = x == 1;
         st.bass = x == 2;
 #if FRS_LEAD

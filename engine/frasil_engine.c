@@ -1676,6 +1676,16 @@ void frs_ashape_set(uint32_t bits)
 }
 uint32_t frs_ashape_get(void) { return st.ashape; }
 
+/* CLOUD FROM SELECTED: core.c's st.cl_sel (the selected track alone into the cloud) */
+void frs_cloud_sel_set(int on)
+{
+    if (st.cl_sel != (on != 0)) {
+        st.cl_sel = (uint8_t)(on != 0);
+        st.engine_dirty = 1;
+    }
+}
+int frs_cloud_sel_get(void) { return st.cl_sel; }
+
 /* LEAD CH (card #228: core.c's st.ldch and st.ldchord, the state's pair) */
 #if FRS_LEAD
 _Static_assert(FRS_LDCH_CHORD == LDCH_CHORD && FRS_LDCH_DEF == LD_CH_DEF, "LEAD CH's: core.c's");

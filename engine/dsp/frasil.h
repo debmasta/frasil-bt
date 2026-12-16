@@ -75,6 +75,10 @@ typedef struct {
                                           * on their times (envelopes, GLIDE, MOTION's drift, the tide, the sways, AUTO
                                           * VIB, the tape's wow and flutter); time_l2 0 while a clock leads (the pitch
                                           * alone). Not the cloud, not the delay: they run in real time */
+    float cl_drone, cl_glint, cl_bass, cl_lead;   /* CLOUD FROM SELECTED (card: FM-1's CLOUD, K4 with OCT- held): how far
+                                          * each track is kept out of the cloud, 0 (as ever: fed as its share says) .. 1
+                                          * (none of it in; the drones then dry at full, their SPACE the cloud's
+                                          * return alone). Gliding, as the floats before rev do */
     nuage_params_t rev;
     glint_params_t glint;
     bass_params_t bass;
