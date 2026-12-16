@@ -74,11 +74,11 @@ static void upd_draw(uint32_t ms, uint32_t *sig)
     if (s == *sig)
         return;
     *sig = s;
-    upd_line(84, SYS_S, u->link ? "PHONE CONNECTED" : blink ? "WAITING FOR THE PHONE" : "", C_WHITE);
+    upd_line(84, SYS_S, u->link ? "PHONE CONNECTED" : blink ? "WAITING" : "", C_WHITE);
     b[0] = 0;
     if (u->st == UPD_ASK) {
         q = upd_num(b, u->want);
-        upd_cat(q, " SECTORS TO WRITE");
+        upd_cat(q, " TO WRITE");
     }
     upd_line(120, SYS_S, b, C_WHITE);
     upd_line(150, SYS_S, u->st == UPD_ASK ? SYS_PLAY ": INSTALL" : "", C_HI);
@@ -133,8 +133,6 @@ static void upd_main(void)
             lcd_fill(0, 0, 240, 240, C_BLACK);
             sys_box(0, 60, 240, SYS_B, "INSTALLING", C_HI, 1);
             sys_box(0, 100, 240, SYS_S, "DO NOT TURN OFF", C_WHITE, 1);
-            sys_box(0, 124, 240, SYS_S, "IT RESTARTS BY ITSELF", C_WHITE, 1);
-            sys_box(0, 200, 240, SYS_S, "RED: OPEN THE PAGE AGAIN", C_GRAY, 1);
             lcd_sync();
             fl_app_open = 1;                   /* (the RAM driver may write the app area from now on) */
             upd_stream();                      /* (never comes back: from here only upd_ble.c and RAM code run) */

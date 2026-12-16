@@ -4422,7 +4422,7 @@ static void encoders(void)
                 if (!fm.prefs_due)
                     fm.prefs_due = 1;
             }
-            app_say("CLOUD FROM", st.cl_sel ? "SELECTED TRACK" : "ALL TRACKS");
+            app_say("CLOUD FROM", st.cl_sel ? "SELECTED" : "ALL");
             continue;
         }
 #if FRS_LEAD
