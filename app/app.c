@@ -4457,6 +4457,7 @@ static int oct_macro(uint32_t e)
 #if FRS_LEAD
                (fm.page == PG_NUAGE3 && e == EN_K4) ||
 #endif
+               (fm.page == PG_NUAGE && e == EN_K4) ||   /* (FRASIL BT: CLOUD's K4, CLOUD FROM) */
                (p < NPARAM && (list_track(p) >= 0 || list_lead(p)))))
         return -1;
     return (int)(e - EN_K1) + (up ? 4 : 0);
