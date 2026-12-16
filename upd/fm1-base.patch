@@ -1,5 +1,5 @@
 diff --git a/bt/br/bt_sbc.c b/bt/br/bt_sbc.c
-index bddf75f..ff0cf01 100644
+index 44ec9b5..cb31aa4 100644
 --- a/bt/br/bt_sbc.c
 +++ b/bt/br/bt_sbc.c
 @@ -5,6 +5,10 @@
@@ -75,7 +75,7 @@ index 1be5ffd..e8918d3 100644
      *r2 += (p >> (uECC_WORD_BITS * 2 - 1));
      p *= 2;
 diff --git a/device/app_packed.ld b/device/app_packed.ld
-index 1797f1d..67d4323 100644
+index 0a1e15b..3f50127 100644
 --- a/device/app_packed.ld
 +++ b/device/app_packed.ld
 @@ -34,7 +34,12 @@ SECTIONS
@@ -100,12 +100,12 @@ index 1797f1d..67d4323 100644
 +    .bss (NOLOAD) : { _bss_start = .; *upd_ble.o(.noinit*) *(.bss*) *(.sbss*) *(COMMON) *(.*_bss) *(.bd_base) . = ALIGN(4); _bss_end = .; } > SRAM
      .pool (NOLOAD) : { . = ALIGN(4); _pool_start = .; *(.pool*) . = ALIGN(4); _pool_end = .; } > SRAM
      .noinit (NOLOAD) : { *(.noinit*) } > NOINIT
-     /* the cache RAM's objects (plat.h plat_cache_ram): zeroed by its test at the start, not by the boot; for an
+     /* NOINIT's room past the reset-kept records: zeroed by the boot as .bss (plat.h PLAT_SPARE), for an object that
 diff --git a/device/main_fm1.c b/device/main_fm1.c
-index a1fabfe..a31b77c 100644
+index 9d1b16c..61a1043 100644
 --- a/device/main_fm1.c
 +++ b/device/main_fm1.c
-@@ -1310,6 +1310,10 @@ static void splash(void)                           /* the app's (APP_SPLASH), or
+@@ -1543,6 +1543,10 @@ static void splash(void)                           /* the app's (APP_SPLASH), or
      lcd_sync();
  }
  
@@ -116,7 +116,7 @@ index a1fabfe..a31b77c 100644
  static void fm1_main(void)
  {
  #if !PLAT_SMK37
-@@ -1368,6 +1372,12 @@ static void fm1_main(void)
+@@ -1614,6 +1618,12 @@ static void fm1_main(void)
      }
      lcd_init();
      palette_set(APP_PALETTE);
@@ -130,13 +130,13 @@ index a1fabfe..a31b77c 100644
      if (fm1b_dbg.magic != DBG_MAGIC) {
          memset(&fm1b_dbg, 0, sizeof fm1b_dbg);
 diff --git a/device/unity.c b/device/unity.c
-index 604827d..7aab4a1 100644
+index 8a37e46..099b35e 100644
 --- a/device/unity.c
 +++ b/device/unity.c
-@@ -93,6 +93,12 @@
- #if FM1B_WIFI || FM1B_BLE
- #define FL_UID 1                          /* the flash's unique ID: the WiFi MAC, the Bluetooth name (plat_chip_uid) */
- #endif
+@@ -129,6 +129,12 @@ static uint32_t flash_held;               /* erases that held the sound for the
+ /* the backlight lit in every flash window (interrupts off: the tick that dims it stops, perhaps with it dark, and a dark
+  * spell of over ~0.5 ms latches the FM-1's backlight driver off until a power-off; plat_fm1.c plat_backlight) */
+ #define FM1_FLASH_ENTER() fm1_lcd_backlight(1)
 +#if FM1B_UPD                              /* FLY SWITCH BT (upd/fm1b_upd.c): the update over Bluetooth LE writes the app
 +                                          * area, only then (the RAM driver reads fl_app_open: RAM) */
 +static volatile uint8_t fl_app_open;
@@ -147,10 +147,10 @@ index 604827d..7aab4a1 100644
  #include "fm1_xip.h"
  #if PLAT_SMK37
 diff --git a/tools/build.py b/tools/build.py
-index 4e75a3c..bb62170 100755
+index 254329b..cde8ae1 100755
 --- a/tools/build.py
 +++ b/tools/build.py
-@@ -889,6 +889,8 @@ def build_app():
+@@ -1475,6 +1475,8 @@ def build_app():
      flags = [*CFLAGS, *FPU, *board_inc(), *inc(SRC / "device", SRC / "include", SRC / "lib", APP, GEN,
                                                 *(APP / d for d in CONF.get("include", []) + CONF.get("device_include", [])))]
      flags += board_flags()
@@ -159,8 +159,8 @@ index 4e75a3c..bb62170 100755
      if BLE and OWN:                               # the own stack: its units in the unity build (device/bt_own.c)
          flags += ["-DFM1B_BLE=1", "-DFM1B_BLE_OWN=1", *inc(SRC / "bt" / "ble", SRC / "bt" / "br")]
          if CONF.get("ble_central"):
-@@ -996,6 +998,11 @@ def build_app():
-             units.append(("cc", *o2, *o2_more, *inc(f.parent), *ir_out, "-c", f, "-o", o.with_suffix(".ll") if ir else o))
+@@ -1597,6 +1599,11 @@ def build_app():
+             units.append(("cc", *o2, *o2_more, *inc(f.parent), *ir_out, f, "-o", o.with_suffix(".ll") if ir else o))
              objs.append(o)
              o2_units.append((f, o))
 +    upd = CONF.get("upd_ble")                     # FLY SWITCH BT (FRASIL BT): the update over Bluetooth LE's unit, first in
@@ -171,7 +171,7 @@ index 4e75a3c..bb62170 100755
      jieli = (BLE and not OWN) or WIFI             # JieLi's libraries linked (the shim, LTO)
      b_units, b_objs, b_libs = radio_units() if jieli else ([], [], [])
      tc_all(*units, *b_units)
-@@ -1035,9 +1042,10 @@ def build_app():
+@@ -1649,9 +1656,10 @@ def build_app():
      LAYOUT = memory_regions(ld.read_text())
      tc("pi32v2/bin/ld", *lto, "--gc-sections", "-e", "_start", "-T", ld, *objs, *b_objs,
         *b_libs, "-o", elf)
@@ -183,7 +183,7 @@ index 4e75a3c..bb62170 100755
                                 ("common/bin/objcopy", "-O", "binary", "-j", ".data", elf, OUT / "data.bin"),
                                 ("common/bin/objcopy", "-O", "binary", "-j", ".ram_text", elf, OUT / "ramtext.bin"),
                                 ("common/bin/objdump", "-t", elf),
-@@ -1048,6 +1056,12 @@ def build_app():
+@@ -1664,6 +1672,12 @@ def build_app():
      def symv(name):
          return int(re.search(r"^([0-9a-f]+) .*\s" + name + r"$", syms, re.M).group(1), 16)
      img = bytearray((OUT / "text.bin").read_bytes())
@@ -196,7 +196,7 @@ index 4e75a3c..bb62170 100755
      if CONF.get("boot_pack"):                     # boot_pack = true: .ram_text and .data stored LZMA-packed from _rt_load
          global BOOT_PACKED                        # (tools/boot_pack.py, Melodee's), main_fm1.c unpacks them
          raw = [(OUT / sect).read_bytes() if (OUT / sect).exists() else b"" for sect in boot_pack.SECTIONS]
-@@ -1236,6 +1250,27 @@ def check(img, syms, dis, rt):
+@@ -1852,6 +1866,27 @@ def check(img, syms, dis, rt):
      ar = [symv for n in ("_ar_start", "_ar_end") for symv in [ramcode.symbol(syms, n)] if symv is not None]
      in_ar = (lambda ln: (mm2 := LINE.match(ln)) is not None and ar[0] <= int(mm2.group(1), 16) < ar[1]) \
          if len(ar) == 2 else (lambda ln: False)   # (the app's RAM code: checked apart, tools/ramcode.py)
