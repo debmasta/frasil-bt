@@ -130,7 +130,7 @@ index 9d1b16c..61a1043 100644
      if (fm1b_dbg.magic != DBG_MAGIC) {
          memset(&fm1b_dbg, 0, sizeof fm1b_dbg);
 diff --git a/device/unity.c b/device/unity.c
-index 8a37e46..099b35e 100644
+index 8a37e46..9f938ca 100644
 --- a/device/unity.c
 +++ b/device/unity.c
 @@ -129,6 +129,12 @@ static uint32_t flash_held;               /* erases that held the sound for the
@@ -146,6 +146,16 @@ index 8a37e46..099b35e 100644
  #include "fm1_flash.h"
  #include "fm1_xip.h"
  #if PLAT_SMK37
+@@ -176,7 +182,8 @@ static volatile uint32_t fm1_ms;  /* milliseconds since boot (TIMER4-based, TIME
+ #endif
+ #define FELUCCA_UAC FM1B_UAC
+ #ifndef FM1B_UAC_48K
+-#define FM1B_UAC_48K 0            /* 48 kHz too: needs uac_fir.h, the resampler's filter (not in fm1-base yet) */
++#define FM1B_UAC_48K 1            /* 48 kHz too (the phones: Android records at its own rate), bsp/chip/uac_fir.h:
++                                   * PlayLoop FM BT's 44.1 -> 48 kHz filter (5120 taps, ~90 dB) */
+ #endif
+ #define FELUCCA_UAC_48K FM1B_UAC_48K
+ #ifndef FM1B_UAC_OUT
 diff --git a/tools/build.py b/tools/build.py
 index 254329b..cde8ae1 100755
 --- a/tools/build.py
