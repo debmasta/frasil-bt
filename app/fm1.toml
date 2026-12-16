@@ -3,7 +3,10 @@ name = "FRASIL"                # the build's files: frasil.fwsc, frasil-X.Y.fwsc
 id_prefix = "FM-1_47"          # package identity: dev FM-1_4700, releases FM-1_47XXYYZZ
 usb_manufacturer = "FRASIL"
 usb_product = "FRASIL FM-1"
-ble = false                    # no Bluetooth: its RAM and pool go to the sound
+ble = true
+ble_stack = "own"
+bt_audio = true
+ble_diag = false
 usb_audio_channels = 10        # the tracks apart (cards #257, #313): GLO › RECORD's USB AUDIO, STEREO the master alone
                                # on 1-2 (at first), TRACKS 10 channels, DRONE 1-2, GLINT 3-4, BASS 5-6, LEAD 7-8, FX
                                # 9-10 (app.h FRS_STEMS, plat_usb_tracks), 44.1 kHz only; its 1024-frame ring (fm1-base
