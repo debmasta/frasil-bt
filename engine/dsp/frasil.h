@@ -187,6 +187,7 @@ void frasil_dub(float thr);                      /* FRASIL BT's DUB FX: THROW, 0
 void frasil_dub_stop(int on);                    /* TAPE STOP: 1 down to a stand, 0 back up */
 int frasil_dub_stopped(void);                    /* (at a stand) */
 void frasil_dub_kick(void);                      /* and KICK: a thud into the cloud */
+void frasil_rev_clear(void);                     /* the cloud's room emptied at the next render (no CUT) */
 void frasil_cut(void);                           /* CUT: everything silent within two blocks, the tails too */
 void frasil_silence(void);                       /* silence now, the glints, their echoes and the cloud's tail too (not
                                                   * on the FM-1) */

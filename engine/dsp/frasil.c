@@ -2313,6 +2313,12 @@ static inline float eq_side(float x, uint32_t s)   /* the three bands on one sid
  * voices, GLINT and its echoes, the cloud, TAPE's loop) and stays silent */
 static volatile uint8_t cut_at;          /* 1: asked (this block fades out), 2: the next empties everything; 3: VINYL's
                                           * stop under way (card #224), 2 at its end */
+static volatile uint8_t rv_clr;          /* 1: the cloud's room emptied at the next render's start (frasil_rev_clear) */
+void frasil_rev_clear(void)
+{
+    rv_clr = 1;
+}
+
 void frasil_cut(void)
 {
     if (!cut_at)
@@ -2713,6 +2719,10 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
     int clr = cin_clear;
     cin_l = cin_r = 0;
 #endif
+    if (rv_clr) {                        /* (CLOUD FROM SELECTED: another track, FREEZE on: the room taken again) */
+        rv_clr = 0;
+        nuage_clear();
+    }
     if (cut_at == 2) {
         uint32_t i, r = ev_r;
         int keep = vn_keep;              /* (VINYL's stop, a note played in it: kept, played from here; card #224) */

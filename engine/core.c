@@ -59,6 +59,8 @@ static struct {
     uint8_t metro;                       /* REC's metronome: a tick on each beat while a sequencer records LIVE */
     uint32_t clicks, hiclicks;           /* its ticks since RECORD went on, and the higher ones (the tests) */
     uint8_t engine_dirty;
+    uint32_t refrz;                      /* CLOUD FROM SELECTED, FREEZE on, another track: FREEZE let go till then (ms, 0
+                                          * none), the room emptied, so the new track is what it holds again */
     uint8_t cl_sel;                      /* CLOUD FROM SELECTED: the cloud fed by the selected track alone (P_KB's), the
                                           * others kept out of it. No setting: the device's (the FM-1's in its settings) */
     uint8_t ashape;                      /* ATTACK SHAPE (card #122): a bit an envelope (ASH_*) its LINE, 0 its CURVE (as
@@ -642,6 +644,26 @@ static void drone_resolve(uint8_t *v);
  * 440 Hz, but where the FM-1's shell sets it (its settings, app.c a4_take) */
 static float a4_l2;
 
+/* CLOUD FROM SELECTED with FREEZE on: the track changed (or the mode), the frozen room still the last one's. Emptied, and
+ * FREEZE let go REFRZ_MS while the new track fills it, then held again (cl_refreeze) */
+#define REFRZ_MS 900u
+static void cl_recapture(void)
+{
+    if (!st.v[P_FREEZE])
+        return;
+    frasil_rev_clear();
+    st.refrz = (eng_ms() + REFRZ_MS) | 1u;
+    st.engine_dirty = 1;
+}
+
+static void cl_refreeze(void)                /* (the main loop: FREEZE back when the room is full again) */
+{
+    if (st.refrz && (int32_t)(eng_ms() - st.refrz) >= 0) {
+        st.refrz = 0;
+        st.engine_dirty = 1;
+    }
+}
+
 static void engine_push(void)
 {
     frasil_params_t b;
@@ -686,6 +708,8 @@ static void engine_push(void)
             b.lead.space = 0.5f;
 #endif
     }
+    if (st.refrz)
+        b.rev.freeze = 0;
     b.tape_l2 = tape_l2;                 /* TAPE SPEED as it glides (tape_run): the pitch, and the times unless clocked */
     b.time_l2 = tape_clocked ? 0.0f : tape_l2;
     tape_sent = tape_l2;
@@ -2577,8 +2601,10 @@ static void param_set(int p, int32_t x)
         metro_free = x == 2;
     }
     if (p == P_KB) {                     /* what the keys play (what sounds stays) */
-        if (st.cl_sel)
+        if (st.cl_sel) {
             st.engine_dirty = 1;         /* (CLOUD FROM SELECTED: the cloud follows it) */
+            cl_recapture();
+        }
         st.glint = x == 1;
         st.bass = x == 2;
 #if FRS_LEAD

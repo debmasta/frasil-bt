@@ -762,6 +762,7 @@ static void eng_tick(void)
     mo_pass();                           /* (MIDI OUT's arpeggio, sequence and clock, on the grid as it is now) */
 #endif
     eng_swell(swell_held);
+    cl_refreeze();
     if (st.engine_dirty)
         engine_push();
     if (stop_all)                        /* (every track stopped: LOFI's medium stops, card #255) */
@@ -1743,6 +1744,7 @@ void frs_cloud_sel_set(int on)
     if (st.cl_sel != (on != 0)) {
         st.cl_sel = (uint8_t)(on != 0);
         st.engine_dirty = 1;
+        cl_recapture();
     }
 }
 int frs_cloud_sel_get(void) { return st.cl_sel; }
