@@ -520,11 +520,11 @@ static void rs_brain(rs_io *s)
     VREF(saved_dnote, dnote);
     VREF(saved_dq, dq_on);
     VF(a4_l2);
-    VF(bp.g);
-    VF(bp.ng);
-    VF(bp.at);
-    V8(bp.fresh);
-    V32(bp.n);
+    VF(fr_bp.g);
+    VF(fr_bp.ng);
+    VF(fr_bp.at);
+    V8(fr_bp.fresh);
+    V32(fr_bp.n);
     VB(custom);
     V32(seq_shift);
     V32(bseq_shift);

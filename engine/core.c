@@ -59,6 +59,8 @@ static struct {
     uint8_t metro;                       /* REC's metronome: a tick on each beat while a sequencer records LIVE */
     uint32_t clicks, hiclicks;           /* its ticks since RECORD went on, and the higher ones (the tests) */
     uint8_t engine_dirty;
+    uint8_t cl_sel;                      /* CLOUD FROM SELECTED: the cloud fed by the selected track alone (P_KB's), the
+                                          * others kept out of it. No setting: the device's (the FM-1's in its settings) */
     uint8_t ashape;                      /* ATTACK SHAPE (card #122): a bit an envelope (ASH_*) its LINE, 0 its CURVE (as
                                           * ever). No setting: of the moment, in no scene; the state keeps it (STATE_ASHAPE) */
 #if FRS_LEAD
@@ -665,6 +667,25 @@ static void engine_push(void)
     b.lead.line = (st.ashape & ASH_LEAD) != 0;
     b.lead.fline = (st.ashape & ASH_LFILT) != 0;
 #endif
+    if (st.cl_sel) {                     /* CLOUD FROM SELECTED: the selected track alone into the cloud, its share at
+                                          * least half (a bass at 0 heard in it), the return so too (the drones' SPACE
+                                          * is the return's level when they are out) */
+        uint32_t k = st.v[P_KB];
+        b.cl_drone = k == 0u ? 0.0f : 1.0f;
+        b.cl_glint = k == 1u ? 0.0f : 1.0f;
+        b.cl_bass = k == 2u ? 0.0f : 1.0f;
+        b.cl_lead = k == 3u ? 0.0f : 1.0f;
+        if (k != 0u && b.mix < 0.5f)
+            b.mix = 0.5f;
+        if (k == 1u && b.glint.space < 0.5f)
+            b.glint.space = 0.5f;
+        if (k == 2u && b.bass.space < 0.5f)
+            b.bass.space = 0.5f;
+#if FRS_LEAD
+        if (k == 3u && b.lead.space < 0.5f)
+            b.lead.space = 0.5f;
+#endif
+    }
     b.tape_l2 = tape_l2;                 /* TAPE SPEED as it glides (tape_run): the pitch, and the times unless clocked */
     b.time_l2 = tape_clocked ? 0.0f : tape_l2;
     tape_sent = tape_l2;
@@ -1033,7 +1054,7 @@ static struct {
                                           * its division) */
     int32_t late;
 #endif
-} bp;
+} fr_bp;
 
 static void bass_play(int note, uint32_t vel)   /* note: as played (the engine puts OCTAVE on it) */
 {
@@ -1044,8 +1065,8 @@ static void bass_play(int note, uint32_t vel)   /* note: as played (the engine p
     lk.bs = (int8_t)lk_note(LK_BASS, note);   /* (TRACKS LINK's: out where it has it) */
     lk.bvel = (uint8_t)(vel > 127u ? 127u : vel);
     frasil_bass_on(lk.bs, (float)vel * (1.0f / 127.0f));
-    bp.ng = grid.tick;
-    bp.fresh = 1;
+    fr_bp.ng = grid.tick;
+    fr_bp.fresh = 1;
     if (lk.on && lk.follow)
         lk_lead(note);
 }
@@ -1613,21 +1634,21 @@ static int32_t bseq_step_at(float g, float at)
 static void pulse_run(void)
 {
     uint32_t r = st.v[P_BS_PULSE] % NPULSE;
-    float g = grid.tick, was = bp.g, per = (float)PULSE_TICKS[r], at, ms_tick, gap, lead, left;
-    int fresh = bp.fresh;
-    bp.g = g;
-    if (bp.fresh) {
-        float d = g - bp.ng;
-        bp.fresh = (d < 0.0f ? d + 9600.0f : d) <= 3.0f;   /* (the grid wraps at 9600) */
+    float g = grid.tick, was = fr_bp.g, per = (float)PULSE_TICKS[r], at, ms_tick, gap, lead, left;
+    int fresh = fr_bp.fresh;
+    fr_bp.g = g;
+    if (fr_bp.fresh) {
+        float d = g - fr_bp.ng;
+        fr_bp.fresh = (d < 0.0f ? d + 9600.0f : d) <= 3.0f;   /* (the grid wraps at 9600) */
     }
     ms_tick = grid_ms_tick(eng_ms());
 #ifdef PLAT_HOST
     if (r) {
         bass_view_t bv;
         frasil_bass_view(&bv);
-        if (bv.pulses != bp.seen) {      /* a strike: where it fell, from its division */
-            bp.seen = bv.pulses;
-            bp.late = (int32_t)fm_floorf((g - per * fm_floorf(g / per + 0.5f)) * ms_tick + 0.5f);
+        if (bv.pulses != fr_bp.seen) {      /* a strike: where it fell, from its division */
+            fr_bp.seen = bv.pulses;
+            fr_bp.late = (int32_t)fm_floorf((g - per * fm_floorf(g / per + 0.5f)) * ms_tick + 0.5f);
         }
     }
 #endif
@@ -1650,7 +1671,7 @@ static void pulse_run(void)
             return;
     }
     if (fresh) {
-        float d = g - bp.ng;
+        float d = g - fr_bp.ng;
         d = d > 4800.0f ? d - 9600.0f : d < -4800.0f ? d + 9600.0f : d;
         if (d <= 1.0f)
             return;
@@ -1659,8 +1680,8 @@ static void pulse_run(void)
     left = left < 8.0f ? 8.0f : left > 60.0f ? 60.0f : left;
     frasil_bass_pulse(left * 0.001f);
     GEN_PULSE(left);
-    bp.n++;
-    bp.at = at >= 9600.0f ? at - 9600.0f : at;
+    fr_bp.n++;
+    fr_bp.at = at >= 9600.0f ? at - 9600.0f : at;
 }
 
 /* a BASS key or note while the sequence is on (n: as the sequence keeps it, without OCTAVE; sound: as it sounds; vel 100
@@ -2556,6 +2577,8 @@ static void param_set(int p, int32_t x)
         metro_free = x == 2;
     }
     if (p == P_KB) {                     /* what the keys play (what sounds stays) */
+        if (st.cl_sel)
+            st.engine_dirty = 1;         /* (CLOUD FROM SELECTED: the cloud follows it) */
         st.glint = x == 1;
         st.bass = x == 2;
 #if FRS_LEAD
@@ -4803,7 +4826,7 @@ static int grid_top(int start)
     arp.b_ms = barp.b_ms = eng_ms() - 0x10000u;
     lfo_restart = 1;
     lfo_grid = mtr.g = bq.g = dq.g = 0.0f;
-    bp.g = -1.0f;
+    fr_bp.g = -1.0f;
     return 1;
 }
 
@@ -4925,7 +4948,7 @@ static void grid_at(uint32_t c)
     lfo_restart = 1;
     lfo_grid = grid.tick - (float)(c % 1536u);
     mtr.g = bq.g = dq.g = grid.tick;
-    bp.g = -1.0f;
+    fr_bp.g = -1.0f;
     grid_jumps++;
 }
 
@@ -6791,7 +6814,7 @@ static void eng_reset(void)
     tape_fresh = 1;
     tape_302 = 0;                        /* (TAPE SPEED's byte as 3.1 reads it: an engine opened, until frs_tape_302) */
     morph_331 = 0;                       /* (a scene's MORPH as this engine makes it, until frs_morph_331) */
-    memset(&bp, 0, sizeof bp);
+    memset(&fr_bp, 0, sizeof fr_bp);
     memset(custom, 0, sizeof custom);
     memset(seq_prev, 0, sizeof seq_prev);
     seq_had = 0;

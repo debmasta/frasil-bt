@@ -33,6 +33,14 @@ fi
 # Elite_4XXYYZZ, SMK-37 Pro_4XXYYZZ, MKE-P37_4XXYYZZ (app/fm1.toml id_prefix_smk37), app/build/frasil-smk37-elite-
 # X.Y[.Z].fwsc, frasil-smk37-X.Y[.Z].fwsc (fm1-base's name for the Pro's: tools/release.sh names it -pro), frasil-
 # smk37-mke-X.Y[.Z].fwsc
+# FLY SWITCH BT: fm1-base patched for the update over Bluetooth LE (upd/fm1-base.patch: the unit first in the flash,
+# its build and check, the boot into it), put back when the build ends; already applied (a build cut short): kept
+if [ -f upd/fm1-base.patch ] && git -C base apply --check ../upd/fm1-base.patch 2>/dev/null; then
+    git -C base apply ../upd/fm1-base.patch
+    trap 'git -C base apply -R ../upd/fm1-base.patch' EXIT
+elif [ -f upd/fm1-base.patch ] && ! git -C base apply -R --check ../upd/fm1-base.patch 2>/dev/null; then
+    echo "build.sh: upd/fm1-base.patch does not apply to base/"; exit 1
+fi
 V="$(tr -d ' \n' < VERSION 2>/dev/null || true)"
 case " $* " in
 *" --release "*) ;;

@@ -1746,7 +1746,7 @@ static void roll_tick(roll_t *r, uint32_t now)
     r->px += (uint32_t)r->w * ROLL_H;
 }
 
-/* the battery (#125, app.c batt), in the header's right margin: 6 x 12, its body from the titles' capitals' top to
+/* the battery (#125, app.c fr_batt), in the header's right margin: 6 x 12, its body from the titles' capitals' top to
  * their baseline (rows 10 .. 20), its tip 2 wide on row 9, its two bottom corners off (the band's colour, band); its
  * frame in ink (the band's: the letters'); inside (4 x 9), the charge from the bottom (at least a row), the rest
  * C_SLATE. None: nothing */
@@ -1754,11 +1754,11 @@ static void batt_draw(uint16_t band, uint16_t ink)
 {
     int32_t n;
     uint16_t c;
-    if (batt.pct < 0)
+    if (fr_batt.pct < 0)
         return;
-    n = ((int32_t)batt.pct * 9 + 50) / 100;
+    n = ((int32_t)fr_batt.pct * 9 + 50) / 100;
     n = n < 1 ? 1 : n;
-    c = batt.zone == 2u ? C_RED : batt.zone ? C_BATT_LOW : C_BATT;
+    c = fr_batt.zone == 2u ? C_RED : fr_batt.zone ? C_BATT_LOW : C_BATT;
     cv_rect(230, 10 - oy, 6, 11, ink);
     bl(230, 20, band, 32);
     bl(235, 20, band, 32);
@@ -2155,6 +2155,31 @@ static void cell_w(int32_t x, int32_t y, int p, int32_t w)   /* a parameter: its
         return;
     }
 #endif
+    if (p >= (int)K_DUB0 && p <= (int)K_DUB0 + 3) {   /* FRASIL BT: DUB FX's BUILD, THROW, GEL (%), KICK */
+        static const char *const DUB_NAME[4] = {"TAPE STOP", "THROW", "", "KICK"};
+        char t[6];
+        int32_t e;
+        const char *v = dub_text((prm_t)p, t);
+        hot = dub.at && dub.p == (prm_t)p && plat_ms() - dub.at < TOUCH_MS;
+        badge_of(x + 7, y + 7, p, -1);
+        text_t(x + BADGE_W, y, &FONT_XS, DUB_NAME[p - (int)K_DUB0], hot ? C_LAMP : C_MIST, 1);
+        e = cv_text(x, y + 15 - oy, text_w(&FONT_M, v) > w + 4 ? &FONT_B : &FONT_M, v, C_FOG);
+        if (p == (int)K_DUB0 + 1) {
+            cv_text(e + 4, y + 15 + (int32_t)FONT_M.h - (int32_t)FONT_XS.h - 1 - oy, &FONT_XS, "%", C_MIST);
+            gauge(x, y + 41, w, (float)dub.thr / 48.0f, hot ? C_LAMP : C_MIST);
+        }
+        return;
+    }
+    if (p >= (int)K_BT0 && p <= (int)K_BT0 + 3) {   /* FRASIL BT: BLUETOOTH's AUDIO, DEVICE, SEARCH, CONNECT */
+        static const char *const BT_NAME[4] = {"AUDIO", "DEVICE", "SEARCH", "CONNECT"};
+        char t[18];
+        const char *v = bt_text((prm_t)p, t);
+        hot = bt.at && bt.p == (prm_t)p && plat_ms() - bt.at < TOUCH_MS;
+        badge_of(x + 7, y + 7, p, -1);
+        text_t(x + BADGE_W, y, &FONT_XS, BT_NAME[p - (int)K_BT0], hot ? C_LAMP : C_MIST, 1);
+        cv_text(x, y + 15 - oy, text_w(&FONT_M, v) > w + 4 ? &FONT_B : &FONT_M, v, C_FOG);
+        return;
+    }
     if (p == (int)K_TUNE) {              /* RECORD's TUNE A4, Hz */
         char t[4];
         int32_t e;
@@ -6494,7 +6519,7 @@ static void ui_frame(void)
     }
     {                                    /* (the battery moved: NAME IT's and the grid's headers drawn again) */
         static uint32_t batt_was;
-        uint32_t bn = (uint32_t)(batt.pct + 1) | (uint32_t)batt.zone << 8;
+        uint32_t bn = (uint32_t)(fr_batt.pct + 1) | (uint32_t)fr_batt.zone << 8;
         if (bn != batt_was) {
             batt_was = bn;
             nm.drawn = 0;
@@ -6539,7 +6564,7 @@ static void ui_frame(void)
         uint32_t hs = fm.help_page | (uint32_t)st.bass << 4 | (uint32_t)st.glint << 5 |
                       (uint32_t)(st.bass ? barp.latch : arp.latch) << 6 |
                       (uint32_t)rec_any() << 7 | (uint32_t)fm.page << 8 |
-                      (uint32_t)st.v[P_FREEZE] << 16 | (uint32_t)(batt.pct + 1) << 20 | (uint32_t)batt.zone << 28;
+                      (uint32_t)st.v[P_FREEZE] << 16 | (uint32_t)(fr_batt.pct + 1) << 20 | (uint32_t)fr_batt.zone << 28;
         if (!ui.was_map || hs != ui.help_sig)
             help_screen();
         ui.help_sig = hs;
@@ -6647,7 +6672,7 @@ static void ui_frame(void)
         s3 = sig_add(s3, h);
     }
 #endif
-    s1 = sig_add(s1, (uint32_t)(batt.pct + 1) | (uint32_t)batt.zone << 8);   /* (the battery) */
+    s1 = sig_add(s1, (uint32_t)(fr_batt.pct + 1) | (uint32_t)fr_batt.zone << 8);   /* (the battery) */
     s1 = sig_add(s1, st.v[P_BQ_ON] | (uint32_t)st.v[P_BQ_REC] << 2 | (uint32_t)barp.latch << 4 | (uint32_t)st.v[P_DQ_REC] << 5 |
                          (uint32_t)st.v[P_DQ_ON] << 7 | (uint32_t)cnt.run << 8 | (uint32_t)cnt.beat << 9 |
                          (uint32_t)sv.load << 12);
@@ -6682,6 +6707,11 @@ static void ui_frame(void)
                          : p == K_HEAD ? hdr.dark | (uint32_t)(hdr.at && now - hdr.at < TOUCH_MS) << 8
                          : p >= K_LINK && p <= K_LK0 + 3u ? (uint32_t)(lk.bits | lk.follow << 4) |
                                                                 (uint32_t)(link_hot(p)) << 8
+                         : p >= K_BT0 && p <= K_BT0 + 3u ? bt_sig()
+                         : p >= K_DUB0 && p <= K_DUB0 + 3u ? ((uint32_t)dub.thr | (uint32_t)dub.stop << 6 |
+                                                                 (uint32_t)frasil_dub_stopped() << 7) |
+                                                                 (uint32_t)(dub.at && dub.p == p && now - dub.at < TOUCH_MS) << 8
+                         : p == K_TUNE ? a4.hz | (uint32_t)(a4.at && now - a4.at < TOUCH_MS) << 9
                          : p == K_TUNE ? a4.hz | (uint32_t)(a4.at && now - a4.at < TOUCH_MS) << 9
 #if FRS_STEMS
                          : p == K_USB ? uaud.on | (uint32_t)(uaud.at && now - uaud.at < TOUCH_MS) << 8

@@ -327,6 +327,20 @@ static void note_on(int note, float vel)
     voice_start(v, note, vel, 0);        /* its phases go on: no click, the new pitch from its level */
 }
 
+/* ---- FRASIL BT's DUB FX (the app's FX page): TAPE STOP every voice's pitch and pace falling to a stand (TAPE SPEED's
+ * br_pk and br_tk), the sound out as it gets there, back up quickly; THROW the dry sound into the cloud; KICK a thud of
+ * filtered noise into the cloud, a spring box knocked. Nothing kept, no memory of their own */
+static volatile float pf_throw;
+static volatile uint8_t pf_stop;
+static volatile uint32_t pf_kicks;
+static float pf_t, pf_kenv, pf_klp, pf_sp = 1.0f, pf_g = 1.0f;
+static uint32_t pf_kseen, pf_rng = 0x2545F491u;
+void frasil_dub(float thr) { pf_throw = thr < 0.0f ? 0.0f : thr > 1.0f ? 1.0f : thr; }
+void frasil_dub_stop(int on) { pf_stop = (uint8_t)(on != 0); }
+int frasil_dub_stopped(void) { return pf_sp <= 0.05f; }
+void frasil_dub_kick(void) { pf_kicks = pf_kicks + 1u; }
+#define PF_NOISE() (pf_rng ^= pf_rng << 13, pf_rng ^= pf_rng >> 17, pf_rng ^= pf_rng << 5, (float)(int32_t)pf_rng * (1.0f / 2147483648.0f))
+
 /* VINYL's stop (card #224, frasil_render's: CUT with the needle on the record): its time so far (s), -1 none; the
  * record's speed now, at the chunk's start; a note played in it: the queue held a block */
 #define VN_STOP 0.75f                    /* s */
@@ -1155,6 +1169,12 @@ static void render_part(float *ol, float *or_, uint32_t n)
     breath_noise(n);
     if (P.a4_l2 != 0.0f)                 /* TUNE A4 on the voices' pitch with TAPE SPEED (440 Hz: as it was, exactly) */
         br_pk *= fm_exp2f(P.a4_l2);
+    if (pf_stop || pf_sp < 1.0f) {       /* DUB FX's TAPE STOP: down to a stand in some 0.9 s, back up in 0.25 s */
+        pf_sp += pf_stop ? -(float)n * BR_INV_FS * (1.0f / 0.9f) : (float)n * BR_INV_FS * (1.0f / 0.25f);
+        pf_sp = pf_sp < 0.05f ? 0.05f : pf_sp > 1.0f ? 1.0f : pf_sp;
+        br_pk *= pf_sp * pf_sp;          /* (the pitch falling faster at the end, as a tape's does) */
+        br_tk *= pf_sp;
+    }
     for (i = 0; i < n; i++)
         ol[i] = or_[i] = 0.0f;
     /* envelope coefficients a chunk: one-pole to the target, a third of the time a time constant */
@@ -2636,6 +2656,7 @@ void frasil_lv(br_live *c)
     nuage_lv(c);
 }
 
+
 static volatile uint32_t renders;        /* (frasil_renders) */
 uint32_t frasil_renders(void) { return renders; }
 
@@ -2810,12 +2831,20 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
 #if FRS_LEAD
             mx_ramp(mixl, mixr, rinl, rinr, m, &mx_was[0], P.mx_drone);
 #endif
+            if (P.cl_drone > 0.0f) {     /* CLOUD FROM SELECTED: the drones out of the cloud (their share only) */
+                const float g = 1.0f - P.cl_drone;
+                for (i = 0; i < m; i++) {
+                    rinl[i] *= g;
+                    rinr[i] *= g;
+                }
+            }
         }
         prof(FR_PROF_GLINT);
         {                                /* the glints at their level: dry beside the drones, their share into the
                                           * reverb, their echoes on them alone */
             glint_params_t gp = T.glint;
             gp.level *= P.mx_glint;
+            gp.space *= 1.0f - P.cl_glint;   /* (CLOUD FROM SELECTED: its share, as far as it is kept in) */
             glint_render(spl, spr, rinl, rinr, m, &gp);
             glint_delay(spl, spr, rinl, rinr, m, &gp);
         }
@@ -2871,7 +2900,7 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
                                                           * the cloud fed them so (GLINT's share: SPACE's, glint_render's) */
                 const flk_t *f = &flk[k];
                 uint32_t e = c + 32u > m ? m : c + 32u, b = f->pre ? (uint32_t)f->bits : 0u;
-                float fm = f->m0, sp = T.glint.space;
+                float fm = f->m0, sp = T.glint.space * (1.0f - P.cl_glint), gdc = 1.0f - P.cl_drone;
                 int hp = f->type == 2;
                 if (f->reset)
                     for (j = 0; j < 12u; j++)
@@ -2893,8 +2922,8 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
                         bsr[i] += (svf(bsr[i], &pf[10], &pf[11], f->c1, f->c2, f->c3, f->k, hp) - bsr[i]) * fm;
                     }
                     if (b & 3u) {
-                        rinl[i] = mixl[i] + sp * spl[i];
-                        rinr[i] = mixr[i] + sp * spr[i];
+                        rinl[i] = mixl[i] * gdc + sp * spl[i];
+                        rinr[i] = mixr[i] * gdc + sp * spr[i];
                     }
                 }
             }
@@ -2907,6 +2936,7 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
 #else
             float g1 = T.bass.space * P.mx_bass;
 #endif
+            g1 *= 1.0f - P.cl_bass;      /* (CLOUD FROM SELECTED) */
             if (g1 > 0.0f || bs_send > 0.0f) {
                 float g = bs_send, ds = (g1 - g) * (1.0f / (float)m), hk = 1130.97f * BR_INV_FS, pn = pan_s[2];
                 float l = pn > 0.0f ? fm_sin_turns(0.25f - 0.25f * pn) : 1.0f, r = pn < 0.0f ? fm_sin_turns(0.25f + 0.25f * pn) : 1.0f;
@@ -2923,8 +2953,12 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
             bs_send = g1;
         }
 #if FRS_LEAD
-        ld_on = lead_render(ldb, noise, rinl, rinr, m, &T.lead, shed);   /* (its share of the cloud with the others'; the
-                                                               * shedding: POLY's voices fewer at its last steps) */
+        {                                /* (its share of the cloud with the others', as far as CLOUD FROM SELECTED
+                                          * keeps it in; the shedding: POLY's voices fewer at its last steps) */
+            lead_params_t lp = T.lead;
+            lp.space *= 1.0f - P.cl_lead;
+            ld_on = lead_render(ldb, noise, rinl, rinr, m, &lp, shed);
+        }
 #endif
         /* the reverb, and the mix of dry and wet (equal power: SPACE), the cloud's return at its level */
         prof(FR_PROF_CLOUD);
@@ -2935,6 +2969,22 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
                 rinr[i] += cir[off + i];
             }
 #endif
+        if (pf_throw > 0.0f || pf_t > 0.0005f || pf_kicks != pf_kseen || pf_kenv > 0.0001f) {   /* DUB FX: THROW, KICK */
+            float dt = (pf_throw - pf_t) / (float)m, kd = 1.0f - 6.0f * BR_INV_FS;   /* (the thud: some 0.17 s) */
+            if (pf_kicks != pf_kseen) {
+                pf_kseen = pf_kicks;
+                pf_kenv = 1.0f;
+            }
+            for (i = 0; i < m; i++) {
+                float k;
+                pf_t += dt;
+                pf_klp += (PF_NOISE() - pf_klp) * 0.05f;
+                k = pf_klp * pf_kenv * 2.5f;
+                pf_kenv *= kd;
+                rinl[i] += (mixl[i] + spl[i]) * pf_t + k;
+                rinr[i] += (mixr[i] + spr[i]) * pf_t + k;
+            }
+        }
         nuage_process(rinl, rinr, wetl, wetr, m);
 #ifndef __PI32V2__
         if (clr)                         /* CLEAR: its return out to silence over the render, emptied after it */
@@ -2946,6 +2996,7 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
 #endif
         prof(FR_PROF_MIX);
         wd = fm_cosf(P.mix * 1.5707963f);
+        wd += (1.0f - wd) * P.cl_drone;  /* (CLOUD FROM SELECTED: the drones kept out of it dry at full) */
         ww = fm_sinf(P.mix * 1.5707963f) * 1.2f * P.mx_cloud;
         dg = (gain - gain_now) * (1.0f / (float)m);
         /* PUMP: the beat's phase, following the main loop's (a nudge, or a jump when far) */
@@ -3390,6 +3441,13 @@ void frasil_render(int32_t *lr, uint32_t n, float gain)
                     mxl[k] += a;
                     mxr[k] += a;
                 }
+                if (pf_sp < 0.35f || pf_g < 1.0f)   /* DUB FX: TAPE STOP, the sound out as it comes to a stand */
+                    for (k = 0; k < e - c; k++) {
+                        float g = pf_sp < 0.35f ? pf_sp * (1.0f / 0.35f) : 1.0f;
+                        pf_g += (g - pf_g) * 0.002f;
+                        mxl[k] *= pf_g;
+                        mxr[k] *= pf_g;
+                    }
 #if FRS_STEMS
                 if (st_on)               /* the tracks apart, at MASTER's gain as it glides */
                     st_out(off + c, e - c, gain_now, dg);

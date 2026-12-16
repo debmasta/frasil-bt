@@ -1048,6 +1048,7 @@ static void params_to_engine(const uint8_t *v, int freeze, frasil_params_t *b)
     b->tide_rate = u7(v, P_PERIODE);
     b->timbre = u7(v, P_TIMBRE);
     b->mix = u7(v, P_ESPACE);
+    b->cl_drone = b->cl_glint = b->cl_bass = b->cl_lead = 0.0f;   /* (CLOUD FROM SELECTED off: core.c engine_push) */
     b->tune = ((float)v[P_ACCORD] - 50.0f) * 0.01f;
     b->rev.size = u7(v, P_TAILLE);
     b->rev.decay = u7(v, P_DUREE);

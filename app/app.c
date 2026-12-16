@@ -1073,8 +1073,9 @@ static void mout_unbyte(uint8_t b, uint8_t head)
     o = o > 3 ? o - 8 : o;
     mout.oct = (int8_t)clamp(o, -3, 2);
 }
-#define HEAD_BYTE() ((uint8_t)(hdr.dark | mout_oct_bits() | (uint32_t)st.v[P_TRANSPORT] << 5))   /* settings_t.head: DARK,
-                                          * MIDI's OCTAVE, CLOCK OUT, TRANSPORT, NOTES OUT */
+#define HEAD_BYTE() ((uint8_t)(hdr.dark | mout_oct_bits() | (uint32_t)st.v[P_TRANSPORT] << 5 | (uint32_t)st.cl_sel << 7))
+                                         /* settings_t.head: DARK, MIDI's OCTAVE, CLOCK OUT, TRANSPORT, NOTES OUT, CLOUD
+                                          * FROM SELECTED (its last bit, 0 in an earlier record: ALL TRACKS) */
 #define MOUT_SEL() (mout.sel != 0)
 #define MD_REC_ON() (md[MD_REC] != 0)   /* (MIDI's sequence recording, card #169) */
 #define MD_SAVE(s) md_save(s)
@@ -1091,7 +1092,7 @@ static int32_t mout_sel_at(void) { return (int32_t)st.v[P_KB]; }
 #define TRK_COL(t) (t)
 static int8_t oct_frasil(void) { return fm.octave; }
 static void oct_frasil_set(int8_t o) { fm.octave = o; }
-#define HEAD_BYTE() ((uint8_t)(hdr.dark | (uint32_t)st.v[P_TRANSPORT] << 5))
+#define HEAD_BYTE() ((uint8_t)(hdr.dark | (uint32_t)st.v[P_TRANSPORT] << 5 | (uint32_t)st.cl_sel << 7))
 #endif
 static uint32_t leds_now, midleds_now, glowleds_now, keyleds_now, keymid_now;   /* the lights last set (the tests) */
 static volatile uint8_t oct_soft;        /* OCT- and OCT+ in their blink now (app_tick lights them) */
@@ -1248,6 +1249,192 @@ static void link_turn(uint32_t p, int right)   /* a TRACKS LINK cell turned: FOL
         lv_link();
     if (KEYS_BYTE() != k && !fm.prefs_due)
         fm.prefs_due = 1;
+}
+
+
+/* ---- FRASIL BT: Bluetooth audio out to headphones and speakers (fm1-base's A2DP source), GLO's BLUETOOTH page: K1
+ * AUDIO off / on, K2 DEVICE (the remembered ones first, then what SEARCH found), K3 SEARCH (a turn: about 10 s), K4
+ * right CONNECT, left HANG UP. Its buffers lent by GLINT's delay while it is on (the echoes up to about half a second
+ * then). 150-300 ms from a key to the ear: for the drones, not for playing in time. Off at power-on */
+void *glint_lend(uint32_t bytes);
+void glint_unlend(void);
+static struct {
+    uint8_t on, lent, back, sel, was;    /* on: asked; lent: GLINT's memory lent; back: to give back once the radio lets go */
+    uint32_t at;                         /* a knob turned (plat_ms | 1), lit a moment */
+    prm_t p;
+} bt;
+#if FM1B_BT_AUDIO
+static int bt_entry(int i, char *nm, int *known)   /* the list's entry i: a remembered device, then a found one */
+{
+    int j, k = 0;
+    for (j = 0; j < 4; j++)
+        if (plat_bta_known(j, nm)) {
+            if (k++ == i) { *known = j; return 1; }
+        }
+    for (j = 0; j < 16; j++) {
+        if (!plat_bta_found(j, nm))
+            break;
+        if (k++ == i) { *known = -1 - j; return 1; }
+    }
+    nm[0] = 0;
+    return 0;
+}
+static int bt_count(void) { char t[18]; int k; int n = 0; while (n < 20 && bt_entry(n, t, &k)) n++; return n; }
+static void bt_set(int on)
+{
+    char t[18];
+    uint32_t f;
+    if (on && !bt.on) {
+        if (!bt.lent && plat_bta_mem_bytes()) {
+            void *m;
+            f = plat_lock();
+            m = glint_lend(plat_bta_mem_bytes());
+            plat_unlock(f);
+            if (!m || plat_bta_mem(m)) {
+                f = plat_lock();
+                glint_unlend();
+                plat_unlock(f);
+                app_say("BLUETOOTH", "NO ROOM FOR IT");
+                return;
+            }
+            bt.lent = 1;
+        }
+        bt.on = 1;
+        bt.back = 0;
+        plat_bta_on(1);
+        if (plat_bta_known(0, t))        /* (the last headphones again) */
+            plat_bta_reconnect(0);
+    } else if (!on && bt.on) {
+        bt.on = 0;
+        plat_bta_on(0);
+        bt.back = bt.lent;
+    }
+}
+static void bt_tick(void)                /* (app_frame) the memory back once the radio has let go; what happened, said */
+{
+    int s = plat_bta_state();
+    if (bt.back && plat_bta_mem(0) == 0) {
+        uint32_t f = plat_lock();
+        glint_unlend();
+        plat_unlock(f);
+        bt.lent = bt.back = 0;
+    }
+    if (s != bt.was) {
+        if (s == PLAT_BTA_STREAMING)
+            app_say("BLUETOOTH", "CONNECTED");
+        else if (bt.was == PLAT_BTA_STREAMING && bt.on)
+            app_say("BLUETOOTH", "DISCONNECTED");
+        else if (s == PLAT_BTA_REFUSED || s == PLAT_BTA_FAILED)
+            app_say("BLUETOOTH", "NOT CONNECTED");
+        bt.was = (uint8_t)s;
+    }
+}
+#if FM1B_UPD
+void plat_upd_enter(void);               /* FLY SWITCH BT (upd/fw/fm1b_upd.c): reset into the update over Bluetooth LE */
+static uint32_t bt_fly;                  /* K3 turned left once (plat_ms | 1): a second left turn within 3 s goes */
+#endif
+static void bt_turn(prm_t p, int d)
+{
+    char t[18];
+    int k, n;
+    bt.p = p;
+    bt.at = plat_ms() | 1u;
+#if FM1B_UPD
+    if (p == K_BT0 + 2u && d < 0) {      /* FLY SWITCH BT: K3 left, twice, the firmware swapped from the phone */
+        if (bt_fly && plat_ms() - bt_fly < 3000u)
+            plat_upd_enter();            /* (never comes back) */
+        bt_fly = plat_ms() | 1u;
+        app_say("FLY SWITCH BT", "K3 LEFT AGAIN: GO");
+        return;
+    }
+#endif
+    if (p == K_BT0)
+        bt_set(d > 0);
+    else if (!bt.on)
+        app_say("BLUETOOTH", "TURN AUDIO ON");
+    else if (p == K_BT0 + 1u) {
+        n = bt_count();
+        if (n)
+            bt.sel = (uint8_t)((int)bt.sel + (d > 0 ? 1 : -1) < 0 ? 0 : (int)bt.sel + (d > 0 ? 1 : -1) >= n ? n - 1 : (int)bt.sel + (d > 0 ? 1 : -1));
+    } else if (p == K_BT0 + 2u) {
+        if (plat_bta_state() != PLAT_BTA_SCANNING)
+            plat_bta_scan(1);
+    } else if (d > 0) {
+        if (bt_entry(bt.sel, t, &k)) {
+            if (k >= 0)
+                plat_bta_reconnect(k);
+            else
+                plat_bta_pick(-1 - k);
+        }
+    } else
+        plat_bta_hangup();
+}
+/* a knob's words: K1 ON / OFF, K2 the device, K3 what the search is doing, K4 the link's state */
+static const char *bt_text(prm_t p, char *t)
+{
+    static const char *const ST[] = {"OFF", "SEARCHING", "FOUND", "NONE FOUND", "CALLING", "LINKED", "SETTING UP",
+                                     "PLAYING", "REFUSED", "NO DEVICE", "FAILED", "READY"};
+    int s = plat_bta_state(), k;
+    if (p == K_BT0)
+        return bt.on ? "ON" : "OFF";
+    if (!bt.on)
+        return "-";
+    if (p == K_BT0 + 1u)
+        return bt_entry(bt.sel, t, &k) ? t : "NONE";
+    if (p == K_BT0 + 2u)
+        return s == PLAT_BTA_SCANNING ? "SEARCHING" : "TURN";
+    return s >= 0 && s < (int)(sizeof ST / sizeof ST[0]) ? ST[s] : "?";
+}
+#else                                    /* (the simulator, the browser: no radio) */
+static void bt_tick(void) {}
+static void bt_turn(prm_t p, int d) { (void)p; (void)d; app_say("BLUETOOTH", "NOT IN THIS BUILD"); }
+static const char *bt_text(prm_t p, char *t) { (void)t; return p == K_BT0 ? "OFF" : "-"; }
+#endif
+
+/* ---- FRASIL BT: FX's DUB FX, to perform (not kept: off at power-on). K1 TAPE STOP: right, every voice slows to a
+ * stand; left, back up. K2 THROW: the dry sound into the cloud. K4 KICK: each detent a thud into the cloud */
+static struct {
+    int16_t thr;                         /* THROW: 0 .. 48 */
+    uint8_t stop;
+    uint32_t at;
+    prm_t p;
+} dub;
+static void dub_turn(prm_t p, int32_t steps, int d)
+{
+    dub.p = p;
+    dub.at = plat_ms() | 1u;
+    if (p == K_DUB0 + 3u)
+        frasil_dub_kick();
+    else if (p == K_DUB0) {
+        dub.stop = (uint8_t)(d > 0);
+        frasil_dub_stop(dub.stop);
+    } else if (p == K_DUB0 + 1u) {
+        int32_t v = dub.thr + steps;
+        dub.thr = (int16_t)(v < 0 ? 0 : v > 48 ? 48 : v);
+        frasil_dub((float)dub.thr / 48.0f);
+    }
+}
+static const char *dub_text(prm_t p, char *t)
+{
+    uint32_t v;
+    if (p == K_DUB0 + 3u)
+        return "TURN";
+    if (p == K_DUB0)
+        return dub.stop ? (frasil_dub_stopped() ? "STOPPED" : "STOPPING") : "PLAYING";
+    v = (uint32_t)dub.thr * 100u / 48u;
+    if (v >= 100u) { t[0] = '1'; t[1] = '0'; t[2] = '0'; t[3] = 0; }
+    else if (v >= 10u) { t[0] = (char)('0' + v / 10u); t[1] = (char)('0' + v % 10u); t[2] = 0; }
+    else { t[0] = (char)('0' + v); t[1] = 0; }
+    return t;
+}
+static uint32_t bt_sig(void)
+{
+#if FM1B_BT_AUDIO
+    return (uint32_t)plat_bta_state() | (uint32_t)bt.on << 5 | (uint32_t)bt.sel << 6 | (uint32_t)bt_count() << 11 |
+           (uint32_t)(bt.at && plat_ms() - bt.at < 900u) << 16;   /* (ui.c TOUCH_MS) */
+#else
+    return 0u;
+#endif
 }
 
 static void a4_take(uint32_t hz)
@@ -1777,7 +1964,7 @@ static struct {
     int8_t pct;                          /* the level drawn, 0..100; -1: no battery */
     uint8_t zone;                        /* its colour: 0 green, 1 yellow, 2 red */
     uint8_t n;                           /* the readings since it started, up to ten */
-} batt = {0, -1, 0, -1, 0, 0};
+} fr_batt = {0, -1, 0, -1, 0, 0};
 
 static int batt_curve(int32_t mv)       /* a Li-ion cell's level at mv, 0..100 */
 {
@@ -1805,25 +1992,25 @@ static void batt_tick(void)             /* each UI frame: a reading a second */
     uint32_t now = plat_ms();
     int32_t mv;
     int p;
-    if (batt.at && now - batt.at < 1000u)
+    if (fr_batt.at && now - fr_batt.at < 1000u)
         return;
-    batt.at = now | 1u;
-    batt.raw = plat_battery_raw();       /* (0: not read yet, -1 here as before) */
-    if (batt.raw <= 0)
-        batt.raw = -1;
-    if (batt.raw < 16) {                 /* (none, or nothing on the divider) */
-        batt.mv16 = 0;
-        batt.pct = -1;
-        batt.n = 0;
+    fr_batt.at = now | 1u;
+    fr_batt.raw = plat_battery_raw();       /* (0: not read yet, -1 here as before) */
+    if (fr_batt.raw <= 0)
+        fr_batt.raw = -1;
+    if (fr_batt.raw < 16) {                 /* (none, or nothing on the divider) */
+        fr_batt.mv16 = 0;
+        fr_batt.pct = -1;
+        fr_batt.n = 0;
         return;
     }
-    mv = batt.raw * 4200 / APP_BATT_RAW_4V2;
-    batt.mv16 = batt.mv16 ? batt.mv16 + (mv * 16 - batt.mv16) / (batt.n < 10u ? 4 : 32) : mv * 16;
-    batt.n += batt.n < 10u;
-    p = batt_curve(batt.mv16 / 16);
-    if (batt.pct < 0 || p >= batt.pct + 2 || p <= batt.pct - 2) {
-        batt.zone = batt_zone(p, batt.pct < 0 ? 0u : batt.zone);
-        batt.pct = (int8_t)p;
+    mv = fr_batt.raw * 4200 / APP_BATT_RAW_4V2;
+    fr_batt.mv16 = fr_batt.mv16 ? fr_batt.mv16 + (mv * 16 - fr_batt.mv16) / (fr_batt.n < 10u ? 4 : 32) : mv * 16;
+    fr_batt.n += fr_batt.n < 10u;
+    p = batt_curve(fr_batt.mv16 / 16);
+    if (fr_batt.pct < 0 || p >= fr_batt.pct + 2 || p <= fr_batt.pct - 2) {
+        fr_batt.zone = batt_zone(p, fr_batt.pct < 0 ? 0u : fr_batt.zone);
+        fr_batt.pct = (int8_t)p;
     }
 }
 
@@ -3196,6 +3383,8 @@ static void state_load(void)
         if (scn.s[i].tempo > PD[P_TEMPO].max)
             scn.s[i].tempo = set.magic == SET_MAGIC && set.tempo <= PD[P_TEMPO].max ? set.tempo : PD[P_TEMPO].def;
     hdr.dark = set.magic == SET_MAGIC && (set.head & 1u);   /* HEADER (an earlier record, none: INVERT) */
+    st.cl_sel = set.magic == SET_MAGIC && (set.head >> 7 & 1u);   /* CLOUD FROM SELECTED (none: ALL TRACKS) */
+    st.engine_dirty = 1;
 #if FRS_MIDI_OUT
     mout_unbyte(set.magic == SET_MAGIC ? set.mout : 0u, set.magic == SET_MAGIC ? set.head : 0u);   /* MIDI OUT's */
     md_dev_load();                       /* (RETURN: OBJ_MSEQ's head, card #169) */
@@ -4429,6 +4618,14 @@ static void encoders(void)
                 pv_turn((uint32_t)p - K_PV0, accel(e, d));
                 continue;
             }
+            if (p >= (int32_t)K_DUB0 && p <= (int32_t)K_DUB0 + 3) {   /* FRASIL BT: DUB FX's */
+                dub_turn((prm_t)p, accel(e, d), d);
+                continue;
+            }
+            if (p >= (int32_t)K_BT0 && p <= (int32_t)K_BT0 + 3) {   /* FRASIL BT: BLUETOOTH's */
+                bt_turn((prm_t)p, d);
+                continue;
+            }
             if (p == (int32_t)K_TUNE) {      /* TUNE A4: a hertz a detent (quicker, more), stopping at 432 and 440 */
                 a4_take((uint32_t)a4_catch(a4.hz, clamp((int32_t)a4.hz + accel(e, d), (int32_t)A4_LO, (int32_t)A4_HI)));
                 a4.at = plat_ms() | 1u;
@@ -4453,6 +4650,23 @@ static void encoders(void)
                 continue;
             if (p == P_TEMPO && ext_bpm())   /* TEMPO (EXT): the MIDI clock's, nothing to turn */
                 continue;
+        }
+        if (fm.page == PG_NUAGE && e == EN_K4 && b_held(B_OCTDN) && !b_held(B_OCTUP)) {   /* CLOUD's K4, OCT- held:
+                                          * CLOUD FROM, right SELECTED TRACK (the cloud, FREEZE with it, on the track
+                                          * SELECT is on alone), left ALL TRACKS (each its share, as ever); kept in the
+                                          * settings (HEADER's byte) */
+            if (!(fm.hold_done >> B_OCTDN & 1u)) {
+                fm.octave = pv.oct;
+                b_used(B_OCTDN);
+            }
+            if (st.cl_sel != (d > 0)) {
+                st.cl_sel = (uint8_t)(d > 0);
+                st.engine_dirty = 1;
+                if (!fm.prefs_due)
+                    fm.prefs_due = 1;
+            }
+            app_say("CLOUD FROM", st.cl_sel ? "SELECTED" : "ALL");
+            continue;
         }
 #if FRS_LEAD
         if ((fm.page == PG_MIXER || (fm.page == PG_NUAGE3 && e == EN_K4)) && b_held(B_OCTDN) && !b_held(B_OCTUP) &&
@@ -6407,9 +6621,9 @@ static void pf_battery(void)             /* 12 BATTERY: the reading (16383 none)
 {
     uint8_t b[6];
     b[0] = 12u;
-    pf_two(b + 1, batt.raw < 0 ? 16383u : (uint32_t)batt.raw);
-    pf_two(b + 3, (uint32_t)(batt.mv16 / 16));
-    b[5] = batt.pct < 0 ? 127u : (uint8_t)batt.pct;
+    pf_two(b + 1, fr_batt.raw < 0 ? 16383u : (uint32_t)fr_batt.raw);
+    pf_two(b + 3, (uint32_t)(fr_batt.mv16 / 16));
+    b[5] = fr_batt.pct < 0 ? 127u : (uint8_t)fr_batt.pct;
     if (pf_send(b, 6u))
         return;
 #ifdef PLAT_HOST
@@ -7363,6 +7577,7 @@ void app_frame(void)
     input();
     load_watch();
     batt_tick();
+    bt_tick();                           /* (FRASIL BT) */
     saver_tick();
 #ifndef PLAT_WEB
     learn_tick();                        /* (Learn's START: before the screen draws, PERFORM's VALUES after) */
@@ -7733,10 +7948,10 @@ int app_expect(const char *what, int *got)
     } else if (!strcmp(what, "pulses")) {    /* PULSE: the notes let go and played again since last asked (pulse_run);
                                               * bpulses: those the bass played again after the gap, since last asked;
                                               * pulsebeat: the clocks into its beat the last fell on */
-        *got = (int)bp.n;
-        bp.n = 0;
+        *got = (int)fr_bp.n;
+        fr_bp.n = 0;
     } else if (!strcmp(what, "pulselate")) {   /* how late the last strike fell after its division, in ms */
-        *got = (int)bp.late;
+        *got = (int)fr_bp.late;
     } else if (!strcmp(what, "bons")) {     /* the notes the bass struck since last asked (bass_on: not PULSE's) */
         static uint32_t was;
         bass_view_t bv;
@@ -7755,7 +7970,7 @@ int app_expect(const char *what, int *got)
     } else if (!strcmp(what, "clickgrid")) {
         *got = (int)mtr.ck;
     } else if (!strcmp(what, "pulsebeat")) {
-        *got = (int)bp.at % 24;
+        *got = (int)fr_bp.at % 24;
     } else if (!strcmp(what, "bqbeat")) {    /* the clocks into its beat the bass's last NOTE began (0: on it) */
         *got = (int)fm_floorf(bq_beat + 0.5f) % 24;
     } else if (!strcmp(what, "recled") || !strcmp(what, "fxled") || !strcmp(what, "octled") ||
@@ -7969,11 +8184,11 @@ int app_expect(const char *what, int *got)
         *got = hdr.dark;
     else if (!strcmp(what, "battpct"))   /* the header's battery: its level drawn (-1 none), its colour (0 green, 1
                                           * yellow, 2 red), the millivolts smoothed */
-        *got = batt.pct;
+        *got = fr_batt.pct;
     else if (!strcmp(what, "battzone"))
-        *got = batt.zone;
+        *got = fr_batt.zone;
     else if (!strcmp(what, "battmv"))
-        *got = batt.mv16 / 16;
+        *got = fr_batt.mv16 / 16;
 #ifndef PLAT_WEB
     else if (!strcmp(what, "pfkeys"))       /* PAGE's keys as the page was last told (0 DRONE, 1 GLINT, 2 BASS, 3 LEAD, 4 MIDI) */
         *got = pf.keys;
