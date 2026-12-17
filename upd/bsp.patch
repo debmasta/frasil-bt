@@ -1,5 +1,5 @@
 diff --git a/chip/usb.c b/chip/usb.c
-index eca9873..71c2ef5 100644
+index eca9873..28d51fa 100644
 --- a/chip/usb.c
 +++ b/chip/usb.c
 @@ -102,6 +102,9 @@
@@ -61,7 +61,54 @@ index eca9873..71c2ef5 100644
          }
  #endif
          for (i = 0; i < prime; i++) {
-@@ -3174,6 +3198,11 @@ static __attribute__((noinline)) void uac_tap48(const int32_t *out, uint32_t n)
+@@ -3121,7 +3145,7 @@ static inline int32_t uac_in24(int32_t v) { return v > 8388607 ? 8388607 : v < -
+ #if FELUCCA_UAC_48K
+ /* one tap into a sum, out of line and in registers only (docs/CPU.md: 64-bit multiplies inlined among loads, the
+  * history's 16-bit ones above all, are what fails on the FM-1; here nothing is loaded and the product is used at once) */
+-static __attribute__((noinline)) int64_t uac_mac48(int64_t a, int32_t t, int32_t x)
++static __attribute__((noinline, unused)) int64_t uac_mac48(int64_t a, int32_t t, int32_t x)
+ {
+     return a + (int64_t)t * x;
+ }
+@@ -3145,25 +3169,28 @@ static __attribute__((noinline)) void uac_tap48(const int32_t *out, uint32_t n)
+         s = (h - UAC_FIR_N) & (RS_H - 1u);              /* the window: oldest .. this frame */
+         do {
+             const int16_t *x = &rs.l[s];                /* R: x[2 * RS_H] */
+-            int64_t al = 0, ar = 0;
++            float al = 0.0f, ar = 0.0f;                 /* (in float, as PlayLoop FM BT's: the 64-bit products cost a
++                                                         * call each, and among 16-bit loads they fail, docs/CPU.md) */
+             int32_t yl, yr;
+             if (ph < UAC_FIR_L / 2u) {
+                 const int32_t *c = UAC_FIR[ph];
+                 for (j = UAC_FIR_N; j; j--, x++) {
+-                    int32_t t = *c++;
+-                    al = uac_mac48(al, t, x[0]);
+-                    ar = uac_mac48(ar, t, x[2u * RS_H]);
++                    float t = (float)*c++;
++                    al += t * (float)x[0];
++                    ar += t * (float)x[2u * RS_H];
+                 }
+             } else {
+                 const int32_t *c = &UAC_FIR[UAC_FIR_L - 1u - ph][UAC_FIR_N - 1u];
+                 for (j = UAC_FIR_N; j; j--, x++) {
+-                    int32_t t = *c--;
+-                    al = uac_mac48(al, t, x[0]);
+-                    ar = uac_mac48(ar, t, x[2u * RS_H]);
++                    float t = (float)*c--;
++                    al += t * (float)x[0];
++                    ar += t * (float)x[2u * RS_H];
+                 }
+             }
+-            yl = uac_s16((int32_t)((al + (1 << (UAC_FIR_Q - 1))) >> UAC_FIR_Q));
+-            yr = uac_s16((int32_t)((ar + (1 << (UAC_FIR_Q - 1))) >> UAC_FIR_Q));
++            al *= 1.0f / (float)(1u << UAC_FIR_Q);
++            ar *= 1.0f / (float)(1u << UAC_FIR_Q);
++            yl = uac_s16((int32_t)(al + (al < 0.0f ? -0.5f : 0.5f)));
++            yr = uac_s16((int32_t)(ar + (ar < 0.0f ? -0.5f : 0.5f)));
+ #if FELUCCA_UAC_TONE
+             {   /* bench: the triangles at 48 kHz (not resampled), one per output frame */
+                 uint32_t t = rs.tone, q = t < 50u ? t : 100u - t, q2 = t < 50u ? 50u - t : t - 50u;
+@@ -3174,6 +3201,11 @@ static __attribute__((noinline)) void uac_tap48(const int32_t *out, uint32_t n)
  #endif
              ua_ring[(w + k++) & (UA_N - 1u)] = (uint32_t)(uint16_t)yl | (uint32_t)(uint16_t)yr << 16;
              ph += UAC_FIR_M;
@@ -73,7 +120,45 @@ index eca9873..71c2ef5 100644
          } while (ph < UAC_FIR_L);
          ph -= UAC_FIR_L;
      }
-@@ -3235,6 +3264,11 @@ static __attribute__((noinline)) void uac_tap48(const int32_t *out, uint32_t n)
+@@ -3202,25 +3234,28 @@ static __attribute__((noinline)) void uac_tap48(const int32_t *out, uint32_t n)
+         s = (h - UAC_FIR_N) & (RS_H - 1u);              /* the window: oldest .. this frame */
+         do {
+             const int16_t *x = &rs.l[s];                /* R: x[2 * RS_H] */
+-            int64_t al = 0, ar = 0;
++            float al = 0.0f, ar = 0.0f;                 /* (in float, as PlayLoop FM BT's: the 64-bit products cost a
++                                                         * call each, and among 16-bit loads they fail, docs/CPU.md) */
+             int32_t yl, yr;
+             if (ph < UAC_FIR_L / 2u) {
+                 const int32_t *c = UAC_FIR[ph];
+                 for (j = UAC_FIR_N; j; j--, x++) {
+-                    int32_t t = *c++;
+-                    al = uac_mac48(al, t, x[0]);
+-                    ar = uac_mac48(ar, t, x[2u * RS_H]);
++                    float t = (float)*c++;
++                    al += t * (float)x[0];
++                    ar += t * (float)x[2u * RS_H];
+                 }
+             } else {
+                 const int32_t *c = &UAC_FIR[UAC_FIR_L - 1u - ph][UAC_FIR_N - 1u];
+                 for (j = UAC_FIR_N; j; j--, x++) {
+-                    int32_t t = *c--;
+-                    al = uac_mac48(al, t, x[0]);
+-                    ar = uac_mac48(ar, t, x[2u * RS_H]);
++                    float t = (float)*c--;
++                    al += t * (float)x[0];
++                    ar += t * (float)x[2u * RS_H];
+                 }
+             }
+-            yl = uac_s16((int32_t)((al + (1 << (UAC_FIR_Q - 1))) >> UAC_FIR_Q));
+-            yr = uac_s16((int32_t)((ar + (1 << (UAC_FIR_Q - 1))) >> UAC_FIR_Q));
++            al *= 1.0f / (float)(1u << UAC_FIR_Q);
++            ar *= 1.0f / (float)(1u << UAC_FIR_Q);
++            yl = uac_s16((int32_t)(al + (al < 0.0f ? -0.5f : 0.5f)));
++            yr = uac_s16((int32_t)(ar + (ar < 0.0f ? -0.5f : 0.5f)));
+ #if FELUCCA_UAC_TONE
+             {   /* bench: the triangles at 48 kHz (not resampled), one per output frame */
+                 uint32_t t = rs.tone, q = t < 50u ? t : 100u - t, q2 = t < 50u ? 50u - t : t - 50u;
+@@ -3235,6 +3270,11 @@ static __attribute__((noinline)) void uac_tap48(const int32_t *out, uint32_t n)
                  d[1] = (int16_t)yr;
              }
              ph += UAC_FIR_M;
@@ -85,7 +170,7 @@ index eca9873..71c2ef5 100644
          } while (ph < UAC_FIR_L);
          ph -= UAC_FIR_L;
      }
-@@ -3456,10 +3490,37 @@ static __attribute__((noinline)) void uac_tap(const int32_t *out, uint32_t n)
+@@ -3456,10 +3496,37 @@ static __attribute__((noinline)) void uac_tap(const int32_t *out, uint32_t n)
  /* the next packet's frames by the FM-1's clock (above): the pattern at the rate trimmed to the host's ms, and the
   * loop's correction, a frame at most. Its phase is kept from the stream's first packet, silence or not, as the host
   * measures the device's rate from then on */
@@ -123,7 +208,7 @@ index eca9873..71c2ef5 100644
  #if FELUCCA_UAC_48K
      if (uac.r48) {                                      /* 48 frames a ms and the I2S clock's 0.0192 */
          n = 48u;
-@@ -3561,6 +3622,7 @@ static uint32_t uac_packet(uint32_t *dw)              /* as below, UAC_NCH_NOW s
+@@ -3561,6 +3628,7 @@ static uint32_t uac_packet(uint32_t *dw)              /* as below, UAC_NCH_NOW s
          uac.fill_lo = fill;
      if (fill > uac.fill_hi)
          uac.fill_hi = fill;
@@ -131,7 +216,7 @@ index eca9873..71c2ef5 100644
      h = uac.owe < n ? uac.owe : n;                      /* the rest of a hold first */
      uac.owe -= h;
      for (i = 0; i < h; i++)
-@@ -3619,6 +3681,7 @@ static uint32_t uac_packet(uint32_t *d)
+@@ -3619,6 +3687,7 @@ static uint32_t uac_packet(uint32_t *d)
          uac.fill_lo = fill;
      if (fill > uac.fill_hi)
          uac.fill_hi = fill;
@@ -139,7 +224,7 @@ index eca9873..71c2ef5 100644
      h = uac.owe < n ? uac.owe : n;                      /* the rest of a hold first */
      uac.owe -= h;
      for (i = 0; i < h; i++)
-@@ -3702,6 +3765,7 @@ static uint32_t uac_packet(uint8_t *d, uint32_t wide)
+@@ -3702,6 +3771,7 @@ static uint32_t uac_packet(uint8_t *d, uint32_t wide)
          uac.fill_lo = fill;
      if (fill > uac.fill_hi)
          uac.fill_hi = fill;
