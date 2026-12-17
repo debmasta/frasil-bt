@@ -4663,7 +4663,6 @@ static void encoders(void)
             if (st.cl_sel != (d > 0)) {
                 st.cl_sel = (uint8_t)(d > 0);
                 st.engine_dirty = 1;
-                cl_recapture();
                 if (!fm.prefs_due)
                     fm.prefs_due = 1;
             }
@@ -6256,7 +6255,6 @@ static void input(void)
 #endif
     holds();
     swell_update(btn);
-    cl_refreeze();
     if (st.engine_dirty)
         engine_push();
     lv_pump();                           /* (what this pass gave the engine, to a LIVE page) */
