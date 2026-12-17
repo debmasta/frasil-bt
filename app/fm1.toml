@@ -37,8 +37,8 @@ o2_cflags = ["-DFRS_LEAD=1", "-DFRS_STEMS=0"]   # with the LEAD, as app.h has it
                                # without it); the tracks apart with usb_audio_channels = 10 (cards #257, #313)
 words = "words.tsv"
 font_trim = true               # FRASIL BT: each glyph stored as its lit box only (the same pixels, the fonts about half
-boot_pack = true               # FRASIL BT: the start-up's RAM images stored LZMA-packed (the newer fm1-base took 180 B more than the slot)
                                # as big in flash: room for Bluetooth and FLY SWITCH BT)
+boot_pack = true               # FRASIL BT: the start-up's RAM images stored LZMA-packed (the newer fm1-base took 180 B more than the slot)
 gen = ["tools/gen_logo.py assets/frasil-logo.png {gen}/frasil_logo.h 216",   # the logo, 4-bit, for the screen
        "tools/gen_logo.py assets/frasil-logo.png {gen}/frasil_saver.h 112 SAVER"]   # and smaller, the screensaver's
 # the site
